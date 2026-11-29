@@ -16,6 +16,7 @@ export class AuthController {
       return this.authService.register(dto);
    }
    @Post('login')
+   @HttpCode(200)
    async login(@Body() dto: LoginDTO,
       @Res({ passthrough: true }) respone: Response) {
 
