@@ -1,4 +1,5 @@
 import {
+  Query,
   Body,
   Controller,
   Delete,
@@ -17,15 +18,22 @@ import { Role } from '../users/entities/user.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { UpdateRoomDTO } from './dto/update-room.dto.js';
 import { RoomsService } from './rooms.service.js';
-
+import { QueryRoomDTO } from './dto/query-room.dto.js';
+import { RoomAvailabilityQueryDTO } from './dto/room-availability-query.dto.js';
 @Controller('rooms')
 export class RoomsController {
   constructor(private readonly roomsService: RoomsService) {}
-
-  @Get()
-  findAll() {
-    return this.roomsService.findAll();
-  }
+@Get()
+findAll(@Query() query: QueryRoomDTO) {
+  return this.roomsService.findAll(query);
+}
+@Get(':id/availability')
+availability(
+  @Param('id', new ParseUUIDPipe()) id: string,
+  @Query() query: RoomAvailabilityQueryDTO,
+) {
+  return this.roomsService.availability(id, query.date);
+}
 
   @Get(':id')
   findRoom(@Param('id', new ParseUUIDPipe()) id: string) {

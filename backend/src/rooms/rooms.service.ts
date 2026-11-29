@@ -11,27 +11,86 @@ import { Provider } from '../providers/entites/providers.entity.js';
 import { Room } from './entites/room.entity/room.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { UpdateRoomDTO } from './dto/update-room.dto.js';
-
+import { QueryRoomDTO } from './dto/query-room.dto.js';
 @Injectable()
 export class RoomsService {
   constructor(
     @InjectRepository(Room)
     private readonly rooms: Repository<Room>,
-  ) {}
+  ) { }
 
-  async findAll() {
-    const rooms = await this.rooms.find({
-      where: {
-        isActive: true,
-        provider: { isActive: true },
-      },
-      order: {
-        createdAt: 'DESC',
-        id: 'ASC',
-      },
-    });
+  async findAll(query: QueryRoomDTO) {
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException(
+        'Giá tối thiểu không được lớn hơn giá tối đa',
+      );
+    }
 
-    return rooms.map((room) => this.toResponse(room));
+    const qb = this.rooms
+      .createQueryBuilder('room')
+      .innerJoin('room.provider', 'provider')
+      .where('room.isActive = :active', { active: true })
+      .andWhere('provider.isActive = :providerActive', {
+        providerActive: true,
+      });
+
+    if (query.q) {
+      qb.andWhere('room.name ILIKE :keyword', {
+        keyword: `%${query.q}%`,
+      });
+    }
+
+    if (query.providerId) {
+      qb.andWhere('room.providerId = :providerId', {
+        providerId: query.providerId,
+      });
+    }
+
+    if (query.minCapacity !== undefined) {
+      qb.andWhere('room.capacity >= :minCapacity', {
+        minCapacity: query.minCapacity,
+      });
+    }
+
+    if (query.minPrice !== undefined) {
+      qb.andWhere('room.pricePerHour >= :minPrice', {
+        minPrice: query.minPrice,
+      });
+    }
+
+    if (query.maxPrice !== undefined) {
+      qb.andWhere('room.pricePerHour <= :maxPrice', {
+        maxPrice: query.maxPrice,
+      });
+    }
+
+    const sortColumns = {
+      name: 'room.name',
+      createdAt: 'room.createdAt',
+      pricePerHour: 'room.pricePerHour',
+      capacity: 'room.capacity',
+    };
+
+    const [rooms, total] = await qb
+      .orderBy(
+        sortColumns[query.sortBy],
+        query.sortOrder === 'asc' ? 'ASC' : 'DESC',
+      )
+      .addOrderBy('room.id', 'ASC')
+      .skip((query.page - 1) * query.pageSize)
+      .take(query.pageSize)
+      .getManyAndCount();
+
+    return {
+      items: rooms.map((room) => this.toResponse(room)),
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+    };
   }
 
   async findRoom(id: string) {
@@ -186,6 +245,68 @@ export class RoomsService {
 
     throw error;
   }
+  async availability(id: string, date: string) {
+  const room = await this.rooms.findOne({
+    where: {
+      id,
+      isActive: true,
+      provider: { isActive: true },
+    },
+  });
+
+  if (!room) {
+    throw new NotFoundException('Không tìm thấy phòng');
+  }
+
+  const blockedRanges = await this.rooms.manager.query(
+    `
+    WITH bounds AS (
+      SELECT
+        ($2::date)::timestamp
+          AT TIME ZONE 'Asia/Ho_Chi_Minh' AS day_start,
+        ($2::date + 1)::timestamp
+          AT TIME ZONE 'Asia/Ho_Chi_Minh' AS day_end
+    )
+    SELECT
+      'BOOKING' AS "type",
+      GREATEST(b."startAt", bounds.day_start) AS "startAt",
+      LEAST(b."endAt", bounds.day_end) AS "endAt"
+    FROM "Booking" b
+    CROSS JOIN bounds
+    WHERE b."roomId" = $1
+      AND b."status" IN ('PENDING', 'CONFIRMED')
+      AND b."startAt" < bounds.day_end
+      AND b."endAt" > bounds.day_start
+
+    UNION ALL
+
+    SELECT
+      'ROOM_BLOCK' AS "type",
+      GREATEST(rb."startAt", bounds.day_start) AS "startAt",
+      LEAST(rb."endAt", bounds.day_end) AS "endAt"
+    FROM "RoomBlock" rb
+    CROSS JOIN bounds
+    WHERE rb."roomId" = $1
+      AND rb."startAt" < bounds.day_end
+      AND rb."endAt" > bounds.day_start
+
+    ORDER BY "startAt", "endAt"
+    `,
+    [id, date],
+  );
+
+  return {
+    roomId: room.id,
+    date,
+    timezone: 'Asia/Ho_Chi_Minh',
+    openTime: room.openTime,
+    closeTime: room.closeTime,
+    stepMinutes: 15,
+    minDurationMinutes: 30,
+    maxDurationMinutes: 720,
+    blockedRanges,
+  };
+}
 
   private validateOpeningHours(openTime: string, closeTime: string): void {
     // DTO nhận HH:mm; PostgreSQL có thể trả HH:mm:ss.
