@@ -1,15 +1,18 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { ConfigModule, ConfigService } from '@nestjs/config';
 import { User } from '../users/entities/user.entity.js';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { JwtModule } from '@nestjs/jwt';
 import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard.js';
+import { RolesGuard } from './guards/roles/roles.guard.js';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),
+
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -17,13 +20,13 @@ import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard.js';
         secret: config.getOrThrow<string>('JWT_SECRET'),
         signOptions: {
           algorithm: 'HS256',
-          expiresIn: '1h',
+          expiresIn: '30m',
         },
       }),
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard],
-  exports: [JwtModule],
+  providers: [AuthService, JwtAuthGuard, RolesGuard],
+  exports: [JwtModule, JwtAuthGuard, RolesGuard],
 })
-export class AuthModule { }
+export class AuthModule {}

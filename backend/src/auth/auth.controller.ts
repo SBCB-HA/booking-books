@@ -1,4 +1,4 @@
-import { Controller, Query, Get, Body, Post, HttpCode, Res, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Body, Post, HttpCode, Res, Req, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { RegisterDTO } from './dto/register.dto.js';
 import { LoginDTO } from './dto/login.dto.js';
@@ -11,11 +11,6 @@ export class AuthController {
    constructor(private readonly authService: AuthService,
       private readonly configService: ConfigService,
    ) { }
-
-   @Get('by-email')
-   findByEmail(@Query('email') email: string) {
-      return this.authService.findByEmail(email);
-   }
    @Post('register')
    register(@Body() dto: RegisterDTO) {
       return this.authService.register(dto);
