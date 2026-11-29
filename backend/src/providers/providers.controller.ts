@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Patch, Delete, HttpCode } from '@nestjs/common';
+import { Body, Query, Controller, Get, Param, Post, Patch, Delete, HttpCode } from '@nestjs/common';
 import { ProvidersService } from './providers.service.js';
 import { CreateProviderDTO } from './dto/create-provider.dto.js';
 import { UpdateProviderDTO } from './dto/update-provider.dto.js';
@@ -7,14 +7,15 @@ import { RolesGuard } from '../auth/guards/roles/roles.guard.js';
 import { Roles } from '../auth/decorators/role-decorators.js';
 import { UseGuards } from '@nestjs/common';
 import { Role } from '../users/entities/user.entity.js';
+import { QueryProviderDTO } from './dto/query-provider.dto.js';
 @Controller('providers')
 export class ProvidersController {
        constructor(private readonly providerService: ProvidersService) { }
 
 
        @Get()
-       findAll() {
-              return this.providerService.findAll();
+       findAll(@Query() query: QueryProviderDTO) {
+              return this.providerService.findAll(query);
        }
        @Get(':id')
        findId(@Param('id') id: string) {

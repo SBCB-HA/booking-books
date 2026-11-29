@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { Provider } from './entites/providers.entity.js';
 import { CreateProviderDTO } from './dto/create-provider.dto.js';
 import { UpdateProviderDTO } from './dto/update-provider.dto.js';
-
+import { QueryProviderDTO } from './dto/query-provider.dto.js';
 const NOT_FOUND = 'Không tìm thấy Provider';
 const DUPLICATE = 'Email hoặc số điện thoại đã được sử dụng';
 
@@ -21,8 +21,38 @@ export class ProvidersService {
         private readonly providers: Repository<Provider>,
     ) { }
 
-    async findAll() {
-        return this.providers.find({ where: { isActive: true } });
+    async findAll(query: QueryProviderDTO) {
+        const qb = this.providers
+            .createQueryBuilder('provider')
+            .where('provider.isActive = :active', { active: true });
+
+        if (query.q) {
+            qb.andWhere('provider.name ILIKE :keyword', {
+                keyword: `%${query.q}%`,
+            });
+        }
+
+        const sortColumns = {
+            name: 'provider.name',
+            createdAt: 'provider.createdAt',
+        };
+
+        const [items, total] = await qb
+            .orderBy(
+                sortColumns[query.sortBy],
+                query.sortOrder === 'asc' ? 'ASC' : 'DESC',
+            )
+            .addOrderBy('provider.id', 'ASC')
+            .skip((query.page - 1) * query.pageSize)
+            .take(query.pageSize)
+            .getManyAndCount();
+
+        return {
+            items,
+            page: query.page,
+            pageSize: query.pageSize,
+            total,
+        };
     }
 
     async findProvider(id: string) {
