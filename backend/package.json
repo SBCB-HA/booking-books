@@ -23,7 +23,9 @@
     "test:auth": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/auth",
     "test:auth:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/auth --coverage",
     "test:provider": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/providers",
-    "test:provider:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/providers --coverage"
+    "test:provider:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/providers --coverage",
+    "test:room": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/rooms",
+    "test:room:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/rooms --coverage"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

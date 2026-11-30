@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
+import { RoomsModule } from './rooms/rooms.module.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -27,14 +28,14 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Booking Room API')
-    .setDescription('Tài liệu API Auth và Provider')
+    .setDescription('Tài liệu API Auth, Provider và Room')
     .setVersion('1.0')
     .addCookieAuth('access_token')
     .build();
 
   const documentFactory = () =>
     SwaggerModule.createDocument(app, swaggerConfig, {
-      include: [AuthModule, ProvidersModule],
+      include: [AuthModule, ProvidersModule, RoomsModule],
     });
 
   SwaggerModule.setup('docs', app, documentFactory, {
