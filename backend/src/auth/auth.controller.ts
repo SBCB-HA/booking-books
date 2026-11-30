@@ -1,0 +1,111 @@
+import { Controller, Get, Body, Post, HttpCode, Res, Req, UseGuards } from '@nestjs/common';
+import { AuthService } from './auth.service.js';
+import { RegisterDTO } from './dto/register.dto.js';
+import { LoginDTO } from './dto/login.dto.js';
+import { ConfigService } from '@nestjs/config';
+import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard.js';
+import type { AuthenticatedRequest } from './guards/jwt-auth/jwt-auth.guard.js';
+import type { Response } from 'express';
+import {
+   ApiTags,
+   ApiOperation,
+   ApiCreatedResponse,
+   ApiOkResponse,
+   ApiBadRequestResponse,
+   ApiUnauthorizedResponse,
+   ApiConflictResponse,
+   ApiCookieAuth,
+} from '@nestjs/swagger';
+
+import {
+   UserResponseDTO,
+   LoginResponseDTO,
+   LogoutResponseDTO,
+} from './dto/auth-response.dto.js';
+@Controller('auth')
+export class AuthController {
+   constructor(private readonly authService: AuthService,
+      private readonly configService: ConfigService,
+   ) { }
+   @Post('register')
+   @ApiOperation({ summary: 'Đăng ký tài khoản CUSTOMER' })
+   @ApiCreatedResponse({
+      description: 'Đăng ký thành công',
+      type: UserResponseDTO,
+   })
+   @ApiBadRequestResponse({
+      description: 'Dữ liệu không hợp lệ',
+   })
+   @ApiConflictResponse({
+      description: 'Email đã được đăng ký',
+   })
+   register(@Body() dto: RegisterDTO) {
+      return this.authService.register(dto);
+   }
+   @Post('login')
+   @HttpCode(200)
+   @ApiOperation({
+      summary: 'Đăng nhập',
+      description: 'Lưu JWT vào cookie HttpOnly access_token trong 30 phút.',
+   })
+   @ApiOkResponse({
+      description: 'Đăng nhập thành công, trả thông tin user',
+      type: LoginResponseDTO,
+   })
+   @ApiBadRequestResponse({
+      description: 'Dữ liệu không hợp lệ',
+   })
+   @ApiUnauthorizedResponse({
+      description: 'Sai email, mật khẩu hoặc tài khoản bị khóa',
+   })
+   @HttpCode(200)
+   async login(@Body() dto: LoginDTO,
+      @Res({ passthrough: true }) respone: Response) {
+
+      const result = await this.authService.login(dto);
+
+      respone.cookie('access_token', result.accessToken, {
+         httpOnly: true,
+         secure: this.configService.get<string>('NODE_ENV') === 'production',
+         sameSite: 'lax',
+         path: '/',
+         maxAge: 30 * 60 * 1000, // 30p
+      });
+      return {
+         user: result.user,
+      };
+   }
+   @Get('me')
+   @UseGuards(JwtAuthGuard)
+   @ApiCookieAuth()
+   @ApiOperation({ summary: 'Lấy thông tin tài khoản đang đăng nhập' })
+   @ApiOkResponse({ type: UserResponseDTO })
+   @ApiUnauthorizedResponse({
+      description: 'Chưa đăng nhập, token không hợp lệ hoặc tài khoản không hoạt động',
+   })
+   @UseGuards(JwtAuthGuard)
+   getProfile(@Req() request: AuthenticatedRequest) {
+      return this.authService.getProfile(request.user!.sub);
+
+   }
+   @Post('logout')
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Đăng xuất và xóa cookie đăng nhập' })
+   @ApiOkResponse({
+      description: 'Đã gửi lệnh xóa cookie access_token',
+      type: LogoutResponseDTO,
+   })
+   @HttpCode(200)
+   logout(@Res({ passthrough: true }) response: Response) {
+      response.clearCookie('access_token', {
+         httpOnly: true,
+         secure: this.configService.get<string>('NODE_ENV') === 'production',
+         sameSite: 'lax',
+         path: '/',
+      });
+
+      return {
+         message: 'Đăng xuất thành công',
+      };
+   }
+}
