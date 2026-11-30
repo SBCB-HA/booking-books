@@ -15,13 +15,15 @@
     "start:debug": "nest start --debug --watch --env-file .env",
     "start:prod": "node dist/main",
     "lint": "oxlint --type-aware src/ test/",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:cov": "vitest run --coverage",
-    "test:debug": "vitest --inspect-brk --no-file-parallelism",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs",
+    "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs --watch",
+    "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs --coverage",
+    "test:debug": "node --inspect-brk --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs --runInBand",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "test:auth": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs",
-    "test:auth:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/auth --coverage"
+    "test:auth": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/auth",
+    "test:auth:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/auth --coverage",
+    "test:provider": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/providers",
+    "test:provider:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/providers --coverage"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

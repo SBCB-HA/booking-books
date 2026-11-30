@@ -1,7 +1,7 @@
 module.exports = {
   testEnvironment: 'node',
-  roots: ['<rootDir>/src'],
   extensionsToTreatAsEsm: ['.ts'],
+  roots: ['<rootDir>/src'],
   testMatch: ['**/*.spec.ts'],
 
   setupFiles: ['reflect-metadata'],
@@ -36,12 +36,10 @@ module.exports = {
   clearMocks: true,
 
   collectCoverageFrom: [
-    'src/auth/**/*.ts',
-    '!src/auth/**/*.spec.ts',
-    '!src/auth/**/*.module.ts',
-    '!src/auth/dto/**',
-    '!src/auth/decorators/**',
+    'src/**/*.service.ts',
+    'src/**/*.controller.ts',
+    'src/**/*.guard.ts',
   ],
 
-  coverageDirectory: 'coverage/auth',
+  coverageDirectory: 'coverage',
 };
