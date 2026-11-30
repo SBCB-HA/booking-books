@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { RoomBlocksModule } from './room-blocks/room-blocks.module.js';
+import { BookingsModule } from './bookings/bookings.module.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -29,7 +30,7 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Booking Room API')
-    .setDescription('Tài liệu API Auth, Provider, Room và RoomBlock')
+    .setDescription('Tài liệu API hệ thống đặt phòng')
     .setVersion('1.0')
     .addCookieAuth('access_token')
     .build();
@@ -41,6 +42,7 @@ async function bootstrap() {
         ProvidersModule,
         RoomsModule,
         RoomBlocksModule,
+        BookingsModule,
       ],
     });
 

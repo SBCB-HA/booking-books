@@ -7,7 +7,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { RoomBlocksModule } from './room-blocks/room-blocks.module.js';
-
+import { BookingsModule } from './bookings/bookings.module.js';
 @Module({
   imports: [
   ConfigModule.forRoot({
@@ -27,6 +27,7 @@ import { RoomBlocksModule } from './room-blocks/room-blocks.module.js';
   ProvidersModule,
   RoomsModule,
   RoomBlocksModule,
+  BookingsModule
 ],
   controllers: [AppController],
   providers: [AppService],
