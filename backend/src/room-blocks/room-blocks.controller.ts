@@ -71,7 +71,7 @@ export class RoomBlocksController {
   @ApiOperation({
     summary: 'Đóng phòng trong một khoảng thời gian',
     description:
-      'Chỉ STAFF hoặc ADMIN. Chặn booking mới giao với khoảng đóng; booking đã tồn tại giữ nguyên. Các khoảng đóng được phép chồng nhau.',
+      'Chỉ STAFF hoặc ADMIN. Từ chối nếu giao với booking PENDING hoặc CONFIRMED; nhân viên phải từ chối hoặc hủy booking trước. Không tự hủy booking. Cho phép khoảng đã bắt đầu nhưng chưa kết thúc, qua nhiều ngày và ngoài giờ mở cửa. Các block được phép chồng nhau; hai khoảng nối tiếp không tính là trùng.',
   })
   @ApiParam({
     name: 'roomId',
@@ -95,7 +95,7 @@ export class RoomBlocksController {
           type: 'string',
           format: 'date-time',
           description:
-            'Phải sau startAt, có múi giờ và đúng bước 15 phút',
+            'Phải sau startAt và sau thời gian hiện tại của database, có múi giờ và đúng bước 15 phút',
           example: '2026-12-03T16:00:00+07:00',
         },
         reason: {
@@ -123,13 +123,13 @@ export class RoomBlocksController {
   })
   @ApiBadRequestResponse({
     description:
-      'ID hoặc body không hợp lệ; thiếu múi giờ; lệch bước 15 phút; endAt không sau startAt',
+      'ID hoặc body không hợp lệ; thiếu múi giờ; lệch bước 15 phút; endAt không sau startAt; ROOM_BLOCK_ALREADY_ENDED nếu khoảng khóa đã kết thúc',
   })
   @ApiNotFoundResponse({
     description: 'Không tìm thấy phòng',
   })
   @ApiConflictResponse({
-    description: 'Phòng đã ngừng hoạt động',
+    description: 'Phòng đã ngừng hoạt động; ROOM_BLOCK_HAS_BOOKINGS nếu giao với booking PENDING hoặc CONFIRMED',
   })
   createRoomBlock(
     @Param('roomId', new ParseUUIDPipe()) roomId: string,
