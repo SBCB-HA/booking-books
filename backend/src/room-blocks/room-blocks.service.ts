@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { QueryFailedError, Repository } from 'typeorm';
+import { In, LessThan, MoreThan, QueryFailedError, Repository } from 'typeorm';
+import { Booking, BookingStatus } from '../bookings/entities/booking.entity.js';
 import { Room } from '../rooms/entites/room.entity/room.entity.js';
 import { CreateRoomBlockDTO } from './dto/create-room-block.dto.js';
 import { RoomBlock } from './entities/room-block.entity/room-block.entity.js';
@@ -45,6 +46,7 @@ export class RoomBlocksService {
 
     try {
       const block = await this.roomBlocks.manager.transaction(
+        'READ COMMITTED',
         async (manager) => {
           // Khóa Room trước khi tạo block.
           const room = await manager.getRepository(Room).findOne({
@@ -58,6 +60,24 @@ export class RoomBlocksService {
 
           if (!room.isActive) {
             throw new ConflictException('Phòng đã ngừng hoạt động');
+          }
+
+          // Read the DB clock after acquiring the lock: a request may have waited.
+          const [clock] = await manager.query('SELECT clock_timestamp() AS "now"');
+          if (endAt.getTime() <= new Date(clock.now).getTime()) {
+            throw new BadRequestException('ROOM_BLOCK_ALREADY_ENDED');
+          }
+
+          // createBooking holds a read lock on this same Room until commit.
+          // Strict comparisons implement [startAt, endAt): adjacent ranges are allowed.
+          const occupied = await manager.getRepository(Booking).existsBy({
+            roomId: room.id,
+            status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
+            startAt: LessThan(endAt),
+            endAt: MoreThan(startAt),
+          });
+          if (occupied) {
+            throw new ConflictException('ROOM_BLOCK_HAS_BOOKINGS');
           }
 
           const repository = manager.getRepository(RoomBlock);

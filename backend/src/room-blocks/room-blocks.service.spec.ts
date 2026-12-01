@@ -4,7 +4,8 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { QueryFailedError } from 'typeorm';
+import { In, LessThan, MoreThan, QueryFailedError } from 'typeorm';
+import { Booking, BookingStatus } from '../bookings/entities/booking.entity.js';
 import type { EntityManager, Repository } from 'typeorm';
 
 import { RoomBlocksService } from './room-blocks.service.js';
@@ -29,17 +30,21 @@ describe('RoomBlocksService', () => {
     delete: jest.fn<Repository<RoomBlock>['delete']>(),
   };
 
+  const bookingRepository = { existsBy: jest.fn<Repository<Booking>['existsBy']>() };
+  const clockQuery = jest.fn<() => Promise<{ now: Date }[]>>();
   const manager = {
+    query: clockQuery,
     getRepository: jest.fn<
       (
-        entity: typeof Room | typeof RoomBlock,
-      ) => typeof roomRepository | typeof blockRepository
+        entity: typeof Room | typeof RoomBlock | typeof Booking,
+      ) => typeof roomRepository | typeof blockRepository | typeof bookingRepository
     >(),
   };
 
   const transaction = jest.fn<
     (
-      work: (manager: EntityManager) => Promise<RoomBlock | void>,
+      isolationOrWork: 'READ COMMITTED' | ((manager: EntityManager) => Promise<RoomBlock | void>),
+      callback?: (manager: EntityManager) => Promise<RoomBlock | void>,
     ) => Promise<RoomBlock | void>
   >();
 
@@ -63,7 +68,10 @@ describe('RoomBlocksService', () => {
   beforeEach(() => {
     jest.resetAllMocks();
 
+    clockQuery.mockResolvedValue([{ now: new Date('2026-12-01T03:00:00Z') }]);
+    bookingRepository.existsBy.mockResolvedValue(false);
     manager.getRepository.mockImplementation((entity) => {
+      if (entity === Booking) return bookingRepository;
       if (entity === Room) {
         return roomRepository;
       }
@@ -75,9 +83,10 @@ describe('RoomBlocksService', () => {
       throw new Error('Repository không được hỗ trợ trong test');
     });
 
-    transaction.mockImplementation(async (work) =>
-      work(manager as unknown as EntityManager),
-    );
+    transaction.mockImplementation(async (isolationOrWork, callback) => {
+      const work = typeof isolationOrWork === 'function' ? isolationOrWork : callback!;
+      return work(manager as unknown as EntityManager);
+    });
 
     roomRepository.findOne.mockResolvedValue(
       Object.assign(new Room(), {
@@ -161,6 +170,51 @@ describe('RoomBlocksService', () => {
       });
 
       expect(result).not.toHaveProperty('room');
+    });
+
+    it('checks only live bookings with half-open overlap, after locking the room', async () => {
+      await service.createRoomBlock(roomId, createDTO());
+      expect(transaction).toHaveBeenCalledWith('READ COMMITTED', expect.any(Function));
+      expect(bookingRepository.existsBy).toHaveBeenCalledWith({
+        roomId,
+        status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
+        startAt: LessThan(new Date('2026-12-03T09:00:00Z')),
+        endAt: MoreThan(new Date('2026-12-03T07:00:00Z')),
+      });
+      expect(roomRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(clockQuery.mock.invocationCallOrder[0]);
+      expect(clockQuery.mock.invocationCallOrder[0]).toBeLessThan(bookingRepository.existsBy.mock.invocationCallOrder[0]);
+      expect(bookingRepository.existsBy.mock.invocationCallOrder[0]).toBeLessThan(blockRepository.save.mock.invocationCallOrder[0]);
+    });
+
+    it('rejects an occupied period with 409 and never writes a block', async () => {
+      bookingRepository.existsBy.mockResolvedValue(true);
+      await expect(service.createRoomBlock(roomId, createDTO())).rejects.toMatchObject({
+        status: 409, message: 'ROOM_BLOCK_HAS_BOOKINGS',
+      });
+      expect(blockRepository.create).not.toHaveBeenCalled();
+      expect(blockRepository.save).not.toHaveBeenCalled();
+    });
+
+    it.each(['2026-12-03T09:00:00Z', '2026-12-03T09:00:00.001Z'])('rejects a block already ended at DB time %s', async (now) => {
+      clockQuery.mockResolvedValue([{ now: new Date(now) }]);
+      await expect(service.createRoomBlock(roomId, createDTO())).rejects.toMatchObject({
+        status: 400, message: 'ROOM_BLOCK_ALREADY_ENDED',
+      });
+      expect(bookingRepository.existsBy).not.toHaveBeenCalled();
+      expect(blockRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('allows urgent maintenance already started but not ended', async () => {
+      clockQuery.mockResolvedValue([{ now: new Date('2026-12-03T08:00:00Z') }]);
+      await expect(service.createRoomBlock(roomId, createDTO())).resolves.toHaveProperty('id');
+    });
+
+    it('allows multi-day blocks outside opening hours and leaves other blocks alone', async () => {
+      await service.createRoomBlock(roomId, Object.assign(createDTO(), {
+        startAt: '2026-12-02T23:00:00+07:00', endAt: '2026-12-05T06:00:00+07:00',
+      }));
+      expect(blockRepository.save).toHaveBeenCalledTimes(1);
+      expect(blockRepository.delete).not.toHaveBeenCalled();
     });
 
     it('không gửi reason thì lưu null', async () => {
