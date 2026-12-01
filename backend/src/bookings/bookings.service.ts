@@ -22,6 +22,7 @@ import {
   BookingStatus,
 } from './entities/booking.entity.js';
 import { QueryBookingDTO } from './dto/query-booking.dto.js';
+import { calculateBookingAmount } from './booking-pricing.js';
 type Actor = {
   sub: string;
   role: Role;
@@ -159,9 +160,7 @@ export class BookingsService {
           contactPhone: dto.contactPhone,
           note: dto.note ?? null,
           status: BookingStatus.PENDING,
-          totalAmount: Math.ceil(
-            (room.pricePerHour * dto.durationMinutes) / 60,
-          ),
+          totalAmount: calculateBookingAmount(dto.durationMinutes),
           cancellationFee: 0,
           cancelledAt: null,
           statusReason: null,
