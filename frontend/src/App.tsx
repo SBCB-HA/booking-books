@@ -1,12 +1,67 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
-import LoginPage from './pages/LoginPage'
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+} from 'react-router-dom';
 
-function App() {
-  return <LoginPage />
+import AppLayout from './layouts/AppLayout/AppLayout';
+import LoginPage from './pages/LoginPage/LoginPage';
+import ExplorePage from './pages/ExplorePage/ExplorePage';
+import ProfilePage from './pages/ProfilePage/ProfilePage';
+import RoomDetailPage from './pages/RoomDetailPage/RoomDetailPage';
+import BookingsPage from './pages/BookingsPage/BookingsPage';
+import CancellationPolicyPage from './pages/CancellationPolicyPage/CancellationPolicyPage';
+import StaffDashboardPage from './pages/StaffDashboardPage/StaffDashboardPage';
+import StaffRoomsPage from './pages/StaffRoomsPage/StaffRoomsPage';
+import StaffRoomBlocksPage from './pages/StaffRoomBlocksPage/StaffRoomBlocksPage';
+
+function NotFoundPage() {
+  return (
+    <AppLayout>
+      <main>
+        <h1>Không tìm thấy trang</h1>
+        <Link to="/rooms">Về danh sách phòng</Link>
+      </main>
+    </AppLayout>
+  );
 }
 
-export default App
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to="/rooms" replace />} />
+
+        <Route path="/rooms" element={<ExplorePage />} />
+        <Route path="/rooms/:roomId" element={<RoomDetailPage />} />
+
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/register"
+          element={<LoginPage initialMode="register" />}
+        />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/bookings" element={<BookingsPage />} />
+        <Route
+          path="/cancellation-policy"
+          element={<CancellationPolicyPage />}
+        />
+
+        <Route path="/staff" element={<StaffDashboardPage />} />
+        <Route
+          path="/staff/bookings"
+          element={<StaffDashboardPage view="bookings" />}
+        />
+        <Route path="/staff/rooms" element={<StaffRoomsPage />} />
+        <Route
+          path="/staff/room-blocks"
+          element={<StaffRoomBlocksPage />}
+        />
+
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
