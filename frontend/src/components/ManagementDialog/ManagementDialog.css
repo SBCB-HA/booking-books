@@ -1,0 +1,10 @@
+.management-fields { display: grid; gap: 17px; min-width: 0; padding: 0; margin: 24px 0 0; border: 0; }
+.management-field { display: grid; gap: 8px; min-width: 0; }
+.management-field label { font-size: .875rem; font-weight: 500; }
+.management-field input, .management-field select, .management-field textarea { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid #dce1e8; border-radius: 8px; background: white; color: var(--ink); font-size: .9375rem; }
+.management-field select { appearance: none; padding-right: 34px; background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23536173' stroke-width='1.6'%3E%3Cpath d='m8 10 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.management-field textarea { resize: vertical; }
+.management-field small, .management-small { color: var(--muted); font-size: .8125rem; line-height: 1.8; overflow-wrap: anywhere; }
+.management-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.management-dialog-copy { margin: 24px 0 16px; font-size: 1rem; color: #58687a; line-height: 1.8; }
+@media (max-width: 480px) { .management-field-pair { grid-template-columns: 1fr; } }
