@@ -1,0 +1,13 @@
+.cancel-booking-summary { margin: 23px 0 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }.cancel-booking-summary > strong { font-size: 1.125rem; font-weight: 600; }.cancel-booking-summary p { margin: 8px 0 4px; color: #58687b; font-size: .9375rem; font-variant-numeric: tabular-nums; }.cancel-booking-summary small { color: var(--muted); font-size: .8125rem; }
+.cancel-booking-fee { padding: 18px; border: 1px solid #e9dbc0; border-radius: 10px; background: #fffaed; }.cancel-booking-fee[data-free='true'] { background: #edf5ef; border-color: #d2e0d5; }.cancel-booking-fee > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 13px; font-size: .875rem; }.cancel-booking-fee > div:nth-child(2) strong { font-size: 1.375rem; color: #8b5b24; }.cancel-booking-fee[data-free='true'] > div:nth-child(2) strong { color: #386a4c; }.cancel-booking-fee strong { font-weight: 600; font-variant-numeric: tabular-nums; }.cancel-booking-fee p { font-size: .875rem; line-height: 1.8; margin: 16px 0 8px; color: #58687b; }.cancel-booking-fee small { color: #697587; font-size: .8125rem; line-height: 1.7; }
+.cancel-booking-reason { display: grid; gap: 9px; margin-top: 22px; }.cancel-booking-reason label { font-size: .875rem; font-weight: 500; }.cancel-booking-reason textarea { min-width: 0; width: 100%; padding: 11px 12px; border: 1px solid #dce1e8; border-radius: 8px; font-size: 1rem; color: var(--ink); resize: vertical; }.cancel-booking-policy { margin: 16px 0; font-size: .875rem; color: #365b49; }.cancel-booking-policy a { text-decoration: underline; text-underline-offset: 3px; }
+.cancel-booking-error, .cancel-booking-notice { padding: 13px 15px; margin: 16px 0; border-radius: 8px; background: #fff2ed; color: #99473a; font-size: .875rem; line-height: 1.8; }.cancel-booking-notice { background: #fff7e7; color: #805f22; }.cancel-booking-error p { margin: 0 0 10px; }.cancel-booking-error button { padding: 7px 12px; border: 1px solid #e6ccc5; border-radius: 7px; background: white; color: #99473a; font-size: .875rem; }.cancel-booking-loading { padding: 20px 0; color: var(--muted); font-size: 1rem; }
+
+.cancel-booking-dialog.staff-dialog { padding: 22px; }
+.cancel-booking-dialog .cancel-booking-summary { margin: 16px 0 14px; padding-bottom: 12px; }
+.cancel-booking-dialog .cancel-booking-fee { padding: 14px 16px; }
+.cancel-booking-dialog .cancel-booking-fee > div { margin-bottom: 10px; }
+.cancel-booking-dialog .cancel-booking-fee p { margin-top: 10px; }
+.cancel-booking-dialog .cancel-booking-reason { margin-top: 16px; }
+.cancel-booking-dialog .cancel-booking-policy { margin: 12px 0; }
+.cancel-booking-dialog footer { margin-top: 16px; }
