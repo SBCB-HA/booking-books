@@ -349,6 +349,27 @@ private async listBookings(
         throw new ConflictException('INVALID_STATUS_TRANSITION');
       }
 
+      if (target === BookingStatus.CONFIRMED) {
+        // Keep availability stable until confirmation commits. Deactivation
+        // UPDATEs must wait for these shared row locks (Room, then Provider).
+        const room = await manager.getRepository(Room).findOne({
+          where: { id: booking.roomId },
+          lock: { mode: 'pessimistic_read' },
+        });
+        if (!room || !room.isActive) {
+          throw new ConflictException('ROOM_INACTIVE');
+        }
+
+        const provider = await manager.getRepository(Provider).findOne({
+          where: { id: room.providerId },
+          lock: { mode: 'pessimistic_read' },
+        });
+        if (!provider || !provider.isActive) {
+          throw new ConflictException('PROVIDER_INACTIVE');
+        }
+      }
+
+      // The room/provider locks may have waited: check start time afterwards.
       const now = await this.databaseNow(manager);
 
       if (

@@ -30,7 +30,8 @@
     "test:room-block:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/room-blocks --coverage",
     "test:booking": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/bookings",
     "test:booking:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/bookings --coverage",
-    "test:room-block:integration": "npm run build && node --test ./test/room-blocks.integration.mjs"
+    "test:room-block:integration": "npm run build && node --test ./test/room-blocks.integration.mjs",
+    "test:booking:integration": "npm run build && node --test ./test/booking-confirmation.integration.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
