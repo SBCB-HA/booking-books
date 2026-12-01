@@ -11,6 +11,7 @@ import { RoomBlocksService } from './room-blocks.service.js';
 import { RoomBlock } from './entities/room-block.entity/room-block.entity.js';
 import { CreateRoomBlockDTO } from './dto/create-room-block.dto.js';
 import { Room } from '../rooms/entites/room.entity/room.entity.js';
+import { QueryRoomBlockDTO } from './dto/query-room-block.dto.js';
 
 describe('RoomBlocksService', () => {
   let service: RoomBlocksService;
@@ -42,8 +43,11 @@ describe('RoomBlocksService', () => {
     ) => Promise<RoomBlock | void>
   >();
 
+  const findAndCount = jest.fn<Repository<RoomBlock>['findAndCount']>();
   const repository = {
+    findAndCount,
     manager: {
+      getRepository: manager.getRepository,
       transaction,
     },
   };
@@ -100,6 +104,28 @@ describe('RoomBlocksService', () => {
     service = new RoomBlocksService(
       repository as unknown as Repository<RoomBlock>,
     );
+  });
+
+  describe('listRoomBlocks', () => {
+    it('scopes room, stable sorting and correct pagination; maps response', async () => {
+      const block = Object.assign(new RoomBlock(), { id: blockId, roomId, startAt: new Date('2027-01-02T07:00:00Z'), endAt: new Date('2027-01-02T09:00:00Z'), reason: 'Bảo trì', createdAt: new Date(), room: { private: true } });
+      findAndCount.mockResolvedValue([[block], 11]);
+      const result = await service.listRoomBlocks(roomId, Object.assign(new QueryRoomBlockDTO(), { page: 2, pageSize: 5, sortOrder: 'asc' }));
+      expect(findAndCount).toHaveBeenCalledWith({ where: { roomId }, order: { startAt: 'ASC', id: 'ASC' }, skip: 5, take: 5 });
+      expect(result).toMatchObject({ total: 11, page: 2, pageSize: 5 });
+      expect(result.items[0]).not.toHaveProperty('room');
+    });
+    it('missing room gets 404 and never queries blocks', async () => {
+      roomRepository.findOne.mockResolvedValue(null);
+      await expect(service.listRoomBlocks(roomId, new QueryRoomBlockDTO())).rejects.toThrow(NotFoundException);
+      expect(findAndCount).not.toHaveBeenCalled();
+    });
+    it('inactive room can list history; defaults to descending order', async () => {
+      roomRepository.findOne.mockResolvedValue(Object.assign(new Room(), { id: roomId, isActive: false }));
+      findAndCount.mockResolvedValue([[], 0]);
+      await expect(service.listRoomBlocks(roomId, new QueryRoomBlockDTO())).resolves.toEqual({ items: [], total: 0, page: 1, pageSize: 10 });
+      expect(findAndCount).toHaveBeenCalledWith(expect.objectContaining({ order: { startAt: 'DESC', id: 'ASC' } }));
+    });
   });
 
   describe('createRoomBlock', () => {

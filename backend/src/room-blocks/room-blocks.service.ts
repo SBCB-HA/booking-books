@@ -10,6 +10,7 @@ import { QueryFailedError, Repository } from 'typeorm';
 import { Room } from '../rooms/entites/room.entity/room.entity.js';
 import { CreateRoomBlockDTO } from './dto/create-room-block.dto.js';
 import { RoomBlock } from './entities/room-block.entity/room-block.entity.js';
+import { QueryRoomBlockDTO } from './dto/query-room-block.dto.js';
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
@@ -19,6 +20,19 @@ export class RoomBlocksService {
     @InjectRepository(RoomBlock)
     private readonly roomBlocks: Repository<RoomBlock>,
   ) {}
+
+  async listRoomBlocks(roomId: string, query: QueryRoomBlockDTO) {
+    // Cho phép xem/gỡ lịch khóa cũ ngay cả khi phòng đã ngừng hoạt động.
+    const room = await this.roomBlocks.manager.getRepository(Room).findOne({ where: { id: roomId } });
+    if (!room) throw new NotFoundException('Không tìm thấy phòng');
+    const [items, total] = await this.roomBlocks.findAndCount({
+      where: { roomId },
+      order: { startAt: query.sortOrder === 'asc' ? 'ASC' : 'DESC', id: 'ASC' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    });
+    return { items: items.map((block) => this.toResponse(block)), total, page: query.page, pageSize: query.pageSize };
+  }
 
   async createRoomBlock(
     roomId: string,
