@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -746,6 +745,56 @@ describe('BookingsService', () => {
       );
 
       expect(result.status).toBe(BookingStatus.CONFIRMED);
+    });
+
+    it.each([Role.STAFF, Role.ADMIN])('%s confirms only after locking active Room and Provider', async (role) => {
+      await service.transition(bookingId, BookingStatus.CONFIRMED, { sub: 'operator', role });
+      expect(roomRepository.findOne).toHaveBeenCalledWith({
+        where: { id: currentBooking.roomId }, lock: { mode: 'pessimistic_read' },
+      });
+      expect(providerRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'provider-1' }, lock: { mode: 'pessimistic_read' },
+      });
+      expect(bookingRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(roomRepository.findOne.mock.invocationCallOrder[0]);
+      expect(roomRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(providerRepository.findOne.mock.invocationCallOrder[0]);
+      expect(providerRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(manager.query.mock.invocationCallOrder[0]);
+      expect(manager.query.mock.invocationCallOrder[0]).toBeLessThan(bookingRepository.update.mock.invocationCallOrder[0]);
+    });
+
+    it.each([false, true])('room unavailable (missing=%s) gets 409 without confirming', async (missing) => {
+      roomRepository.findOne.mockResolvedValue(missing ? null : Object.assign(createRoom(), { isActive: false }));
+      await expect(service.transition(bookingId, BookingStatus.CONFIRMED, staff)).rejects.toMatchObject({ status: 409, message: 'ROOM_INACTIVE' });
+      expect(providerRepository.findOne).not.toHaveBeenCalled();
+      expect(bookingRepository.update).not.toHaveBeenCalled();
+      expect(currentBooking.status).toBe(BookingStatus.PENDING);
+    });
+
+    it.each([false, true])('provider unavailable (missing=%s) gets 409 without confirming', async (missing) => {
+      providerRepository.findOne.mockResolvedValue(missing ? null : Object.assign(new Provider(), { id: 'provider-1', isActive: false }));
+      await expect(service.transition(bookingId, BookingStatus.CONFIRMED, staff)).rejects.toMatchObject({ status: 409, message: 'PROVIDER_INACTIVE' });
+      expect(bookingRepository.update).not.toHaveBeenCalled();
+      expect(currentBooking.status).toBe(BookingStatus.PENDING);
+    });
+
+    it.each([BookingStatus.REJECTED, BookingStatus.CANCELLED])('STAFF can still %s when Room and Provider are inactive', async (target) => {
+      roomRepository.findOne.mockResolvedValue(Object.assign(createRoom(), { isActive: false }));
+      providerRepository.findOne.mockResolvedValue(Object.assign(new Provider(), { id: 'provider-1', isActive: false }));
+      const result = await service.transition(bookingId, target, staff, 'Không thể phục vụ');
+      expect(result.status).toBe(target);
+      expect(result.cancellationFee).toBe(0);
+      expect(roomRepository.findOne).not.toHaveBeenCalled();
+      expect(providerRepository.findOne).not.toHaveBeenCalled();
+    });
+
+    it('CUSTOMER cancellation keeps existing fee policy even when Room is inactive', async () => {
+      currentBooking.status = BookingStatus.CONFIRMED;
+      now = new Date(currentBooking.startAt.getTime() - 60 * 60 * 1000);
+      roomRepository.findOne.mockResolvedValue(Object.assign(createRoom(), { isActive: false }));
+      const result = await service.transition(bookingId, BookingStatus.CANCELLED, customer);
+      expect(result.status).toBe(BookingStatus.CANCELLED);
+      expect(result.cancellationFee).toBe(75000);
+      expect(roomRepository.findOne).not.toHaveBeenCalled();
+      expect(providerRepository.findOne).not.toHaveBeenCalled();
     });
 
     it('CUSTOMER không được xác nhận', async () => {
