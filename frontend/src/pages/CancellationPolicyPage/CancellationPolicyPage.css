@@ -1,0 +1,24 @@
+.cancellation-policy { scroll-margin-top: 28px; }
+.cancellation-rules { display: grid; margin: 22px 0 0; }
+.cancellation-rules > div { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.cancellation-rules dt { flex: 1 1 230px; min-width: 0; }
+.cancellation-rules dt strong { display: block; color: var(--ink); font-size: 0.9375rem; font-weight: 600; line-height: 1.6; }
+.cancellation-rules dt span { display: block; margin-top: 5px; color: #657386; font-size: 0.875rem; line-height: 1.8; }
+.cancellation-rules dd { flex-shrink: 0; max-width: 100%; margin: 0; padding: 5px 9px; border-radius: 5px; background: #f1f3f6; color: #536475; font-size: 0.8125rem; line-height: 1.6; font-weight: 500; }
+.cancellation-rules .cancellation-free { background: #edf4ee; color: #356345; }
+.cancellation-rules .cancellation-fee { background: #fff3e7; color: #965719; }
+.cancellation-example { display: flex; align-items: flex-start; gap: 12px; padding: 18px; margin-top: 22px; border-radius: 9px; background: #f4f6f8; }
+.cancellation-example > svg { flex-shrink: 0; margin-top: 3px; color: #61776b; }
+.cancellation-example p { margin: 0; color: #5d6d80; font-size: 0.875rem; line-height: 1.9; }
+.cancellation-example strong { display: block; margin-bottom: 5px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.cancellation-policy > .cancellation-note { margin-top: 18px; color: #657386; font-size: 13px; line-height: 1.8; }
+
+.cancellation-policy-page { width: 100%; max-width: 850px; }
+.cancellation-eyebrow { margin: 0 0 13px; color: #62776e; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
+.cancellation-policy-page h1 { margin: 0 0 16px; font-size: clamp(28px, 3vw, 36px); font-weight: 700; letter-spacing: -0.03em;  line-height: 1.3;}
+.cancellation-policy-page > p:not(.cancellation-eyebrow) { color: #657386; font-size: 0.9375rem; line-height: 1.8; }
+.cancellation-policy-page > .cancellation-note { margin-top: 20px; }
+.cancellation-policy-page .cancellation-rules { margin-top: 30px; }
+.cancellation-policy-page .cancellation-rules > div { padding: 22px 0; }
+.cancellation-explore-link { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 10px 18px; margin-top: 16px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); font-size: 14px; }
+.cancellation-explore-link:hover { background: #f5f7f8; }

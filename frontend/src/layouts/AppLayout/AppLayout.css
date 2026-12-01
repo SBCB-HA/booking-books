@@ -1,0 +1,24 @@
+.app-layout { display: flex; min-height: 100dvh; background: white; }
+.app-layout-content { flex: 1; min-width: 0; max-width: 1520px; padding: 42px 40px 64px; }
+@media (max-width: 1100px) { .app-layout-content { padding: 34px 28px 48px; } }
+@media (max-width: 700px) { .app-layout { flex-direction: column; } .app-layout-content { width: 100%; padding: 28px 20px 40px; } }
+
+.auth-layout { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); min-height: 100dvh; }
+.auth-scene { position: relative; display: flex; flex-direction: column; isolation: isolate; padding: 40px 48px; background-size: cover; background-position: center; color: white; }
+.auth-scene::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #14231e61, #10251b35 30%, #10251be6); }
+.auth-brand { display: flex; align-items: center; gap: 12px; width: fit-content; font-size: 29px; font-weight: 600; letter-spacing: -1px; }
+.auth-brand > span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; border: 1px solid #ffffff75; background: #ffffff15; }
+.auth-scene-copy { padding: 100px 0 64px; margin-top: auto; max-width: 420px; }
+.auth-scene-copy p { color: #dbe5de; font-size: 11px; font-weight: 500; letter-spacing: 1.8px; margin: 0 0 20px; }
+.auth-scene-copy h2 { margin: 0 0 22px; font-size: clamp(38px, 4.5vw, 62px); font-weight: 500; line-height: 1.1; letter-spacing: -2.5px; }
+.auth-scene-copy > span { display: block; max-width: 310px; color: #e0e7e2; font-size: 15px; line-height: 1.8; }
+.auth-scene-footer { display: flex; align-items: center; gap: 9px; padding-top: 20px; border-top: 1px solid #ffffff35; color: #e0e7e2; font-size: 12px; }
+.auth-main { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 38px 48px 24px; }
+.auth-back { align-self: flex-end; color: #637184; font-size: 13px; }
+.auth-back:hover { color: var(--ink); }
+.auth-form-container { width: 100%; max-width: 380px; margin: auto; padding: 60px 0; }
+.auth-footer { color: #8b95a3; font-size: 12px; margin: 0; }
+@media (max-width: 900px) { .auth-scene { padding: 32px; } .auth-main { padding: 32px; } }
+@media (max-width: 700px) { .auth-layout { grid-template-columns: 1fr; } .auth-scene { min-height: 245px; padding: 24px; } .auth-brand { font-size: 24px; } .auth-scene-copy { padding: 30px 0 0; } .auth-scene-copy h2 { font-size: 36px; letter-spacing: -1px; margin-bottom: 0; } .auth-scene-copy p, .auth-scene-copy > span, .auth-scene-footer { display: none; } .auth-main { padding: 24px; } .auth-form-container { padding: 35px 0 45px; } }
+
+.auth-scene { background-image: url('https://roomly-quarter-hour-reservations.lovable.app/assets/room-boardroom-Dnev_SUb.png'); }
