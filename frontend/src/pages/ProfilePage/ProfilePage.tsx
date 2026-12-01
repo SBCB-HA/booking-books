@@ -1,3 +1,4 @@
+import { apiRequest, ApiError } from '../../api/client';
 import useRequestState from '../../hooks/useRequestState';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -19,23 +20,18 @@ export default function ProfilePage() {
 
     async function loadProfile() {
       try {
-        const response = await fetch('http://localhost:3000/auth/me', {
-          credentials: 'include',
-        });
+        const data = await apiRequest<Profile>('/auth/me');
+        if (!ignore) setProfile(data);
+      } catch (error) {
+        if (ignore) return;
 
-        if (response.status === 401) {
-          if (!ignore) {
-            setProfile(null);
-            setNeedsLogin(true);
-          }
+        if (error instanceof ApiError && error.status === 401) {
+          setProfile(null);
+          setNeedsLogin(true);
           return;
         }
 
-        if (!response.ok) throw new Error('Không thể tải thông tin');
-        const data: Profile = await response.json();
-        if (!ignore) setProfile(data);
-      } catch {
-        if (!ignore) setError('Không thể tải thông tin tài khoản. Vui lòng thử lại.');
+        setError('Không thể tải thông tin tài khoản. Vui lòng thử lại.');
       } finally {
         if (!ignore) setIsLoading(false);
       }
