@@ -1,5 +1,7 @@
 import {
   Body,
+  Get,
+  Query,
   Controller,
   Delete,
   HttpCode,
@@ -10,6 +12,8 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiOkResponse,
+  ApiQuery,
   ApiBody,
   ApiConflictResponse,
   ApiCookieAuth,
@@ -29,6 +33,7 @@ import { RolesGuard } from '../auth/guards/roles/roles.guard.js';
 import { Role } from '../users/entities/user.entity.js';
 import { CreateRoomBlockDTO } from './dto/create-room-block.dto.js';
 import { RoomBlocksService } from './room-blocks.service.js';
+import { QueryRoomBlockDTO } from './dto/query-room-block.dto.js';
 
 const roomIdExample = '03ed5d31-4010-4149-a027-a44117906c83';
 const blockIdExample = '228298c1-1443-4813-92c6-4d582450511c';
@@ -48,6 +53,19 @@ export class RoomBlocksController {
   constructor(
     private readonly roomBlocksService: RoomBlocksService,
   ) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Danh sách khoảng khóa của phòng', description: 'Chỉ STAFF/ADMIN. Bao gồm lịch sử; xem được cả phòng đã ngừng hoạt động. Sắp xếp theo startAt.' })
+  @ApiParam({ name: 'roomId', format: 'uuid', example: roomIdExample })
+  @ApiQuery({ name: 'page', required: false, schema: { type: 'integer', minimum: 1, default: 1 } })
+  @ApiQuery({ name: 'pageSize', required: false, schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 } })
+  @ApiQuery({ name: 'sortOrder', required: false, enum: ['asc', 'desc'] })
+  @ApiOkResponse({ description: 'Danh sách phân trang', schema: { example: { items: [{ id: blockIdExample, roomId: roomIdExample, startAt: '2026-12-03T07:00:00.000Z', endAt: '2026-12-03T09:00:00.000Z', reason: 'Bảo trì máy lạnh', createdAt: '2026-11-30T01:00:00.000Z' }], total: 1, page: 1, pageSize: 10 } } })
+  @ApiBadRequestResponse({ description: 'roomId hoặc phân trang không hợp lệ' })
+  @ApiNotFoundResponse({ description: 'Phòng không tồn tại' })
+  listRoomBlocks(@Param('roomId', new ParseUUIDPipe()) roomId: string, @Query() query: QueryRoomBlockDTO) {
+    return this.roomBlocksService.listRoomBlocks(roomId, query);
+  }
 
   @Post()
   @ApiOperation({
