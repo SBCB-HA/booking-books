@@ -4,7 +4,8 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/*.spec.ts'],
 
-  setupFiles: ['reflect-metadata'],
+  // Preload Nest ESM before the CommonJS Throttler package requires it.
+  setupFiles: ['reflect-metadata', '@nestjs/common', '@nestjs/core'],
 
   transform: {
     '^.+\\.ts$': [

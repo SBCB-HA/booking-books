@@ -1,4 +1,5 @@
 import { Controller, Get, Body, Post, HttpCode, Res, Req, UseGuards } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service.js';
 import { RegisterDTO } from './dto/register.dto.js';
 import { LoginDTO } from './dto/login.dto.js';
@@ -7,13 +8,13 @@ import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard.js';
 import type { AuthenticatedRequest } from './guards/jwt-auth/jwt-auth.guard.js';
 import type { Response } from 'express';
 import {
-   ApiTags,
    ApiOperation,
    ApiCreatedResponse,
    ApiOkResponse,
    ApiBadRequestResponse,
    ApiUnauthorizedResponse,
    ApiConflictResponse,
+   ApiTooManyRequestsResponse,
    ApiCookieAuth,
 } from '@nestjs/swagger';
 
@@ -43,10 +44,11 @@ export class AuthController {
       return this.authService.register(dto);
    }
    @Post('login')
+   @UseGuards(ThrottlerGuard)
    @HttpCode(200)
    @ApiOperation({
       summary: 'Đăng nhập',
-      description: 'Lưu JWT vào cookie HttpOnly access_token trong 30 phút.',
+      description: 'Lưu JWT vào cookie HttpOnly access_token trong 30 phút. Mỗi IP tối đa 5 yêu cầu đăng nhập trong 60 giây, tính cả thành công và thất bại. Vượt mức sẽ bị chặn 60 giây.',
    })
    @ApiOkResponse({
       description: 'Đăng nhập thành công, trả thông tin user',
@@ -59,6 +61,9 @@ export class AuthController {
       description: 'Sai email, mật khẩu hoặc tài khoản bị khóa',
    })
    @HttpCode(200)
+   @ApiTooManyRequestsResponse({
+      description: 'Vượt giới hạn đăng nhập. Xem header Retry-After để biết số giây cần chờ.',
+   })
    async login(@Body() dto: LoginDTO,
       @Res({ passthrough: true }) respone: Response) {
 

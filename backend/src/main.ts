@@ -15,8 +15,17 @@ async function bootstrap() {
 
   app.use(cookieParser());
 
+  const corsOrigins = process.env.CORS_ORIGINS
+    ?.split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
+
+  if (!corsOrigins?.length) {
+    throw new Error('Thiếu cấu hình CORS_ORIGINS');
+  }
+
   app.enableCors({
-    origin: 'http://localhost:5173',
+    origin: corsOrigins,
     credentials: true,
   });
 

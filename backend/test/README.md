@@ -30,3 +30,24 @@ npm run test:booking:integration
 Use a dedicated existing database ending in `_test`, and set `BOOKING_TEST_PASSWORD` in the environment if needed. As with the RoomBlock suite, this test ignores `.env` and `DATABASE_URL`, creates its own randomly named schema, and removes only that schema afterwards.
 
 The suite covers unavailable rooms/providers, successful ADMIN confirmation, rejection and staff cancellation after deactivation, and both concurrency orders for confirmation versus Room/Provider deactivation. When confirmation wins, subsequent deactivation is still allowed but must wait until confirmation commits. It does not automatically cancel existing bookings.
+
+
+## Login rate limiting
+
+`POST /auth/login` allows five requests per client IP within 60 seconds.
+Both successful requests and failures count, including invalid request bodies.
+Exceeding the limit returns HTTP 429 with a Vietnamese error message and a
+`Retry-After` header in seconds. The block lasts 60 seconds after the first
+request that exceeds the limit. Registration, logout and other API routes are
+not guarded by this limiter.
+
+Run `npm run test:auth` to check the HTTP behavior. The tests use the real
+AuthModule/ThrottlerGuard, mock authentication and database providers, and do
+not require a running database. Time expiry is tested with a controlled clock.
+
+The current store is in memory: restarting the backend resets the counters,
+and multiple backend instances do not share them. Use shared storage before
+running multiple instances. Express currently does not trust proxy headers;
+when deploying behind a reverse proxy, configure `trust proxy` for the actual
+trusted proxy addresses/hops so each visitor is tracked correctly. Do not
+blindly trust arbitrary `X-Forwarded-For` values.
