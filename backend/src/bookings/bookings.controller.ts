@@ -49,7 +49,7 @@ const bookingExample = {
   contactPhone: '0901234567',
   note: null,
   status: BookingStatus.PENDING,
-  totalAmount: 150000,
+  totalAmount: 100000,
   cancellationFee: 0,
   cancelledAt: null,
   statusReason: null,
@@ -166,6 +166,7 @@ export class BookingsController {
       'Thời lượng 30–720 phút, bội số của 15. ' +
       'Khoảng đặt phải cùng ngày và nằm trong giờ mở cửa của phòng. ' +
       'Backend tự tính endAt, totalAmount và lấy userId từ tài khoản đăng nhập. ' +
+      'Giá chung: 30–120 phút 100.000đ; trên 120–240 phút 250.000đ; trên 240–720 phút 400.000đ. ' +
       'PENDING đã giữ phòng.',
   })
   @ApiBody({
@@ -289,7 +290,7 @@ export class BookingsController {
     schema: {
       example: {
         bookingId: bookingExample.id,
-        totalAmount: 150000,
+        totalAmount: 100000,
         canCancel: true,
         cancellationFee: 75000,
         calculatedAt: '2026-12-02T10:00:00.000Z',

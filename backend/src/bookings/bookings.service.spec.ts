@@ -323,7 +323,7 @@ describe('BookingsService', () => {
           startAt: new Date('2026-12-03T02:00:00Z'),
           endAt: new Date('2026-12-03T02:45:00Z'),
           status: BookingStatus.PENDING,
-          totalAmount: 150000,
+          totalAmount: 100000,
           cancellationFee: 0,
           cancelledAt: null,
           note: null,
@@ -334,16 +334,26 @@ describe('BookingsService', () => {
       expect(result).not.toHaveProperty('room');
     });
 
-    it('làm tròn tiền lên đến đồng gần nhất', async () => {
+    it.each([
+      [30, 100000],
+      [45, 100000],
+      [120, 100000],
+      [135, 250000],
+      [240, 250000],
+      [255, 400000],
+      [720, 400000],
+    ])('thời lượng %s phút có giá chung %s đồng', async (durationMinutes, expectedAmount) => {
+      const dto = Object.assign(createDTO(), { durationMinutes });
+      const result = await service.createBooking(dto, customer);
+      expect(result.totalAmount).toBe(expectedAmount);
+    });
+
+    it.each([100000, 200001, 900000])('giá chung không phụ thuộc pricePerHour=%s của phòng', async (pricePerHour) => {
       roomRepository.findOne.mockResolvedValue(
-        Object.assign(createRoom(), {
-          pricePerHour: 200001,
-        }),
+        Object.assign(createRoom(), { pricePerHour }),
       );
-
       const result = await service.createBooking(createDTO(), customer);
-
-      expect(result.totalAmount).toBe(150001);
+      expect(result.totalAmount).toBe(100000);
     });
 
     it('STAFF không được tạo booking', async () => {
