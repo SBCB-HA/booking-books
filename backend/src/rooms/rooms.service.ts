@@ -283,7 +283,8 @@ export class RoomsService {
     SELECT
       'BOOKING' AS "type",
       GREATEST(b."startAt", bounds.day_start) AS "startAt",
-      LEAST(b."endAt", bounds.day_end) AS "endAt"
+      LEAST(b."endAt", bounds.day_end) AS "endAt",
+      NULL::text AS "reason"
     FROM "Booking" b
     CROSS JOIN bounds
     WHERE b."roomId" = $1
@@ -296,7 +297,8 @@ export class RoomsService {
     SELECT
       'ROOM_BLOCK' AS "type",
       GREATEST(rb."startAt", bounds.day_start) AS "startAt",
-      LEAST(rb."endAt", bounds.day_end) AS "endAt"
+      LEAST(rb."endAt", bounds.day_end) AS "endAt",
+      NULLIF(TRIM(rb."reason"), '') AS "reason"
     FROM "RoomBlock" rb
     CROSS JOIN bounds
     WHERE rb."roomId" = $1

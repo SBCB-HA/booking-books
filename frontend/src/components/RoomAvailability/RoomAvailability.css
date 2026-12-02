@@ -20,3 +20,9 @@
 .room-availability-state, .room-availability-error { padding: 10px; border-radius: 7px; background: #f5f7fa; color: var(--muted); font-size: 12px; }
 .room-availability-error { background: #fff2ec; color: #984a3d; }
 @media (pointer: coarse) { .room-availability-grid button { min-height: 44px; }.room-availability-label button { min-height: 32px; } }
+
+.room-availability-blocks { margin-top: 12px; padding: 10px 12px; border: 1px solid #eedac0; border-radius: 8px; background: #fff9f0; color: #6b5437; font-size: 11px; line-height: 1.6; }
+.room-availability-blocks strong { display: block; margin-bottom: 3px; font-weight: 600; }
+.room-availability-blocks ul { max-height: 90px; overflow-y: auto; margin: 0; padding-left: 16px; }
+.room-availability-blocks li { overflow-wrap: anywhere; }
+.room-availability-blocks li span { font-variant-numeric: tabular-nums; font-weight: 600; }

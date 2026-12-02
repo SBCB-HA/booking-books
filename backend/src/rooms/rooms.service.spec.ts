@@ -19,6 +19,7 @@ type BlockedRange = {
   type: 'BOOKING' | 'ROOM_BLOCK';
   startAt: string;
   endAt: string;
+  reason: string | null;
 };
 
 describe('RoomsService', () => {
@@ -596,11 +597,13 @@ describe('RoomsService', () => {
           type: 'BOOKING',
           startAt: '2026-12-03T02:00:00.000Z',
           endAt: '2026-12-03T03:00:00.000Z',
+          reason: null,
         },
         {
           type: 'ROOM_BLOCK',
           startAt: '2026-12-03T07:00:00.000Z',
           endAt: '2026-12-03T09:00:00.000Z',
+          reason: 'Bảo trì máy chiếu',
         },
       ];
 
@@ -623,6 +626,9 @@ describe('RoomsService', () => {
         expect.any(String),
         ['room-1', '2026-12-03'],
       );
+      const sql = manager.query.mock.calls[0][0];
+      expect(sql).toContain('NULL::text AS "reason"');
+      expect(sql).toContain(`NULLIF(TRIM(rb."reason"), '') AS "reason"`);
 
       expect(result).toEqual({
         roomId: 'room-1',

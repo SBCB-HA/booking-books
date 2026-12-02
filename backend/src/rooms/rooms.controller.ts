@@ -227,6 +227,7 @@ export class RoomsController {
             type: 'ROOM_BLOCK',
             startAt: '2026-12-03T07:00:00.000Z',
             endAt: '2026-12-03T09:00:00.000Z',
+            reason: 'Bảo trì máy chiếu',
           },
         ],
       },

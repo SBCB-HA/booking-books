@@ -10,7 +10,10 @@ export function availabilityProblem(data: RoomAvailabilityData, date: string, ti
   if (!Number.isFinite(start) || start <= now) return 'Giờ bắt đầu phải ở trong tương lai (giờ Việt Nam).';
   if (toMinutes(time) < toMinutes(data.openTime) || toMinutes(time) + duration > toMinutes(data.closeTime)) return 'Không đủ thời gian trong giờ mở cửa cho thời lượng đã chọn.';
   const overlaps = data.blockedRanges.filter((range) => start < Date.parse(range.endAt) && end > Date.parse(range.startAt));
-  if (overlaps.some((range) => range.type === 'ROOM_BLOCK')) return 'Khoảng giờ này giao với lịch khóa phòng. Vui lòng chọn giờ khác.';
+  const roomBlock = overlaps.find((range) => range.type === 'ROOM_BLOCK');
+  if (roomBlock) return roomBlock.reason?.trim()
+    ? `Lý do khóa phòng: ${roomBlock.reason.trim()}`
+    : 'Phòng tạm khóa trong khoảng giờ này. Vui lòng chọn giờ khác.';
   if (overlaps.length) return 'Khoảng giờ này đã có booking. Vui lòng chọn giờ khác.';
   return null;
 }
@@ -18,7 +21,7 @@ export type AvailabilitySlot = { time: string; state: 'free' | 'booking' | 'bloc
 export function availabilitySlots(data: RoomAvailabilityData, duration: number, now = Date.now()): AvailabilitySlot[] {
   const result: AvailabilitySlot[] = [];
   for (let minute = toMinutes(data.openTime); minute < toMinutes(data.closeTime); minute += data.stepMinutes) {
-    const time = clockTime(minute), start = vietnamTime(data.date, time), end = start + data.stepMinutes * 60000;
+    const time = clockTime(minute), start = vietnamTime(data.date, time), end = start + duration * 60000;
     const overlaps = data.blockedRanges.filter((range) => start < Date.parse(range.endAt) && end > Date.parse(range.startAt));
     const reason = availabilityProblem(data, data.date, time, duration, now);
     const state = start <= now ? 'past' : overlaps.some((range) => range.type === 'ROOM_BLOCK') ? 'blocked' : overlaps.length ? 'booking' : reason ? 'short' : 'free';
