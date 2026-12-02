@@ -31,21 +31,7 @@ export class QueryRoomDTO extends PaginationQueryDTO {
   @Max(2_147_483_647)
   minCapacity?: number;
 
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(10_000_000)
-  minPrice?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(10_000_000)
-  maxPrice?: number;
-
-  @IsIn(['name', 'createdAt', 'pricePerHour', 'capacity'])
-  sortBy: 'name' | 'createdAt' | 'pricePerHour' | 'capacity'
+  @IsIn(['name', 'createdAt', 'capacity'])
+  sortBy: 'name' | 'createdAt' | 'capacity'
     = 'createdAt';
 }

@@ -7,7 +7,7 @@ import {
 
 import { ProvidersController } from './providers.controller.js';
 import { ProvidersService } from './providers.service.js';
-import { Provider } from './entites/providers.entity.js';
+import { Provider } from './entities/providers.entity.js';
 import { CreateProviderDTO } from './dto/create-provider.dto.js';
 import { QueryProviderDTO } from './dto/query-provider.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth/jwt-auth.guard.js';

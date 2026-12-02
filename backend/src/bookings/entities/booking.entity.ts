@@ -11,7 +11,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity.js';
-import { Room } from '../../rooms/entites/room.entity/room.entity.js';
+import { Room } from '../../rooms/entities/room.entity/room.entity.js';
 
 export enum BookingStatus {
   PENDING = 'PENDING',

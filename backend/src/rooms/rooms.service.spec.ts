@@ -8,8 +8,8 @@ import { QueryFailedError } from 'typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 
 import { RoomsService } from './rooms.service.js';
-import { Room } from './entites/room.entity/room.entity.js';
-import { Provider } from '../providers/entites/providers.entity.js';
+import { Room } from './entities/room.entity/room.entity.js';
+import { Provider } from '../providers/entities/providers.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { UpdateRoomDTO } from './dto/update-room.dto.js';
 import { QueryRoomDTO } from './dto/query-room.dto.js';
@@ -96,7 +96,7 @@ describe('RoomsService', () => {
       name: 'Phòng họp A',
       description: null,
       capacity: 10,
-      pricePerHour: 200000,
+
       openTime: '08:00:00',
       closeTime: '22:00:00',
       imageUrl: null,
@@ -111,7 +111,7 @@ describe('RoomsService', () => {
       providerId: 'provider-1',
       name: 'Phòng họp A',
       capacity: 10,
-      pricePerHour: 200000,
+
       openTime: '08:00',
       closeTime: '22:00',
     });
@@ -231,9 +231,8 @@ describe('RoomsService', () => {
         q: 'họp',
         providerId: 'provider-1',
         minCapacity: 5,
-        minPrice: 100000,
-        maxPrice: 300000,
-        sortBy: 'pricePerHour',
+
+        sortBy: 'capacity',
         sortOrder: 'asc',
         page: 3,
         pageSize: 5,
@@ -256,18 +255,8 @@ describe('RoomsService', () => {
         { minCapacity: 5 },
       );
 
-      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
-        'room.pricePerHour >= :minPrice',
-        { minPrice: 100000 },
-      );
-
-      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
-        'room.pricePerHour <= :maxPrice',
-        { maxPrice: 300000 },
-      );
-
       expect(queryBuilder.orderBy).toHaveBeenCalledWith(
-        'room.pricePerHour',
+        'room.capacity',
         'ASC',
       );
 
@@ -275,23 +264,12 @@ describe('RoomsService', () => {
       expect(queryBuilder.take).toHaveBeenCalledWith(5);
     });
 
-    it('giá tối thiểu lớn hơn giá tối đa thì từ chối', async () => {
-      const query = Object.assign(new QueryRoomDTO(), {
-        minPrice: 300000,
-        maxPrice: 100000,
-      });
-
-      await expect(
-        service.findAll(query),
-      ).rejects.toThrow(BadRequestException);
-
-      expect(repository.createQueryBuilder).not.toHaveBeenCalled();
-    });
   });
 
   describe('findRoom', () => {
-    it('trả thông tin phòng, không trả kèm entity Provider', async () => {
+    it('trả thông tin phòng, không trả giá giờ cũ hoặc entity Provider', async () => {
       const room = createRoom();
+      room.pricePerHour = 900000;
 
       room.provider = Object.assign(new Provider(), {
         id: 'provider-1',
@@ -311,6 +289,7 @@ describe('RoomsService', () => {
       });
 
       expect(result.id).toBe('room-1');
+      expect(result).not.toHaveProperty('pricePerHour');
       expect(result.name).toBe('Phòng họp A');
       expect(result).not.toHaveProperty('provider');
     });
@@ -341,7 +320,7 @@ describe('RoomsService', () => {
         name: dto.name,
         description: null,
         capacity: dto.capacity,
-        pricePerHour: dto.pricePerHour,
+        pricePerHour: 0,
         openTime: dto.openTime,
         closeTime: dto.closeTime,
         imageUrl: null,

@@ -7,8 +7,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { EntityManager, QueryFailedError, Repository } from 'typeorm';
-import { Provider } from '../providers/entites/providers.entity.js';
-import { Room } from './entites/room.entity/room.entity.js';
+import { Provider } from '../providers/entities/providers.entity.js';
+import { Room } from './entities/room.entity/room.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { UpdateRoomDTO } from './dto/update-room.dto.js';
 import { QueryRoomDTO } from './dto/query-room.dto.js';
@@ -20,16 +20,6 @@ export class RoomsService {
   ) { }
 
   async findAll(query: QueryRoomDTO) {
-    if (
-      query.minPrice !== undefined &&
-      query.maxPrice !== undefined &&
-      query.minPrice > query.maxPrice
-    ) {
-      throw new BadRequestException(
-        'Giá tối thiểu không được lớn hơn giá tối đa',
-      );
-    }
-
     const qb = this.rooms
       .createQueryBuilder('room')
       .innerJoin('room.provider', 'provider')
@@ -56,22 +46,9 @@ export class RoomsService {
       });
     }
 
-    if (query.minPrice !== undefined) {
-      qb.andWhere('room.pricePerHour >= :minPrice', {
-        minPrice: query.minPrice,
-      });
-    }
-
-    if (query.maxPrice !== undefined) {
-      qb.andWhere('room.pricePerHour <= :maxPrice', {
-        maxPrice: query.maxPrice,
-      });
-    }
-
     const sortColumns = {
       name: 'room.name',
       createdAt: 'room.createdAt',
-      pricePerHour: 'room.pricePerHour',
       capacity: 'room.capacity',
     };
 
@@ -124,7 +101,8 @@ export class RoomsService {
           name: dto.name,
           description: dto.description ?? null,
           capacity: dto.capacity,
-          pricePerHour: dto.pricePerHour,
+          // Legacy storage only; all bookings use shared duration pricing.
+          pricePerHour: 0,
           openTime: dto.openTime,
           closeTime: dto.closeTime,
           imageUrl: dto.imageUrl ?? null,
@@ -145,7 +123,6 @@ export class RoomsService {
       name: dto.name,
       description: dto.description,
       capacity: dto.capacity,
-      pricePerHour: dto.pricePerHour,
       openTime: dto.openTime,
       closeTime: dto.closeTime,
       imageUrl: dto.imageUrl,
@@ -156,7 +133,7 @@ export class RoomsService {
     }
 
     // Chỉ description và imageUrl được phép xóa bằng null
-    const { description, imageUrl, ...required } = changes;
+    const { description: _description, imageUrl: _imageUrl, ...required } = changes;
     if (Object.values(required).some((value) => value === null)) {
       throw new BadRequestException('Trường bắt buộc không được là null');
     }
@@ -327,7 +304,6 @@ export class RoomsService {
       name: room.name,
       description: room.description,
       capacity: room.capacity,
-      pricePerHour: room.pricePerHour,
       openTime: room.openTime,
       closeTime: room.closeTime,
       imageUrl: room.imageUrl,

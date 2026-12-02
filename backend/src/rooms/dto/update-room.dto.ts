@@ -6,7 +6,6 @@ import {
   IsString,
   IsUrl,
   Matches,
-  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -30,12 +29,6 @@ export class UpdateRoomDTO {
   @IsInt()
   @Min(1)
   capacity?: number;
-
-  @ValidateIf((_, value) => value !== undefined)
-  @IsInt()
-  @Min(0)
-  @Max(10_000_000)
-  pricePerHour?: number;
 
   @ValidateIf((_, value) => value !== undefined)
   @IsString()

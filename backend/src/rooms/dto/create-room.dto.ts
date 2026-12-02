@@ -7,7 +7,6 @@ import {
   IsUrl,
   IsUUID,
   Matches,
-  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -31,11 +30,6 @@ export class CreateRoomDTO {
   @IsInt()
   @Min(1)
   capacity!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(10_000_000)
-  pricePerHour!: number;
 
   @IsString()
   @Matches(/^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/, {

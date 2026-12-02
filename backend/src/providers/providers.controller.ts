@@ -50,24 +50,29 @@ const providerExample = {
 
 const providerBodyProperties = {
   name: {
+    maxLength: 150,
     type: 'string' as const,
     example: 'Trung tâm ABC',
   },
   email: {
+    maxLength: 254,
     type: 'string' as const,
     format: 'email',
     example: 'contact@abc.com',
   },
   phone: {
+    maxLength: 20,
     type: 'string' as const,
     example: '0901234567',
   },
   description: {
+    maxLength: 2000,
     type: 'string' as const,
     nullable: true,
     example: 'Cung cấp phòng họp',
   },
   address: {
+    maxLength: 300,
     type: 'string' as const,
     example: '123 Nguyễn Huệ, TP.HCM',
   },

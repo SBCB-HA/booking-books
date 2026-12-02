@@ -8,7 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { In, LessThan, MoreThan, QueryFailedError, Repository } from 'typeorm';
 import { Booking, BookingStatus } from '../bookings/entities/booking.entity.js';
-import { Room } from '../rooms/entites/room.entity/room.entity.js';
+import { Room } from '../rooms/entities/room.entity/room.entity.js';
 import { CreateRoomBlockDTO } from './dto/create-room-block.dto.js';
 import { RoomBlock } from './entities/room-block.entity/room-block.entity.js';
 import { QueryRoomBlockDTO } from './dto/query-room-block.dto.js';

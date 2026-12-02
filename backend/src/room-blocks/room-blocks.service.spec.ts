@@ -11,7 +11,7 @@ import type { EntityManager, Repository } from 'typeorm';
 import { RoomBlocksService } from './room-blocks.service.js';
 import { RoomBlock } from './entities/room-block.entity/room-block.entity.js';
 import { CreateRoomBlockDTO } from './dto/create-room-block.dto.js';
-import { Room } from '../rooms/entites/room.entity/room.entity.js';
+import { Room } from '../rooms/entities/room.entity/room.entity.js';
 import { QueryRoomBlockDTO } from './dto/query-room-block.dto.js';
 
 describe('RoomBlocksService', () => {

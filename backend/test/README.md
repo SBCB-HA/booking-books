@@ -51,3 +51,24 @@ running multiple instances. Express currently does not trust proxy headers;
 when deploying behind a reverse proxy, configure `trust proxy` for the actual
 trusted proxy addresses/hops so each visitor is tracked correctly. Do not
 blindly trust arbitrary `X-Forwarded-For` values.
+
+
+## Provider management and room pricing contract
+
+STAFF and ADMIN manage providers at `/staff/providers`. Provider names are limited
+to 150 characters, email to 254, phone to 20, address to 300 and description to
+2000. Use `description`; the obsolete `descrption` field is rejected. Provider
+contact information remains public by design. Deactivation keeps existing
+bookings but prevents new bookings and confirmation while the provider is inactive.
+
+Room requests and responses no longer expose `pricePerHour`. The old room price
+query parameters (`minPrice`, `maxPrice`, `sortBy=pricePerHour`) now return 400.
+All rooms use the shared duration pricing policy. The legacy database column and
+its existing checks are retained for compatibility; newly created rooms store 0
+in that column. No migration is required for this change.
+
+Provider and room entity imports now use `entities/`, replacing the misspelled
+`entites/` paths. Existing migration history is unchanged.
+
+Run `npm test` to cover Provider input limits, public contact visibility,
+STAFF/ADMIN permissions, legacy room-price rejection and the existing business rules.

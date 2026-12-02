@@ -12,8 +12,8 @@ import {
   QueryFailedError,
   Repository,
 } from 'typeorm';
-import { Provider } from '../providers/entites/providers.entity.js';
-import { Room } from '../rooms/entites/room.entity/room.entity.js';
+import { Provider } from '../providers/entities/providers.entity.js';
+import { Room } from '../rooms/entities/room.entity/room.entity.js';
 import { RoomBlock } from '../room-blocks/entities/room-block.entity/room-block.entity.js';
 import { Role } from '../users/entities/user.entity.js';
 import { CreateBookingDTO } from './dto/create-booking.dto.js';

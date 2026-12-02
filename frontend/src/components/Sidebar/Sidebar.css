@@ -48,6 +48,7 @@
 
 .sidebar-profile-details {
   display: grid;
+  flex: 1;
   gap: 5px;
   min-width: 0;
 }
@@ -55,8 +56,11 @@
 .sidebar-profile-details strong {
   font-size: 14px;
   font-weight: 600;
-  overflow-wrap: anywhere;
- line-height: 1.5;}
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+}
 
 .sidebar-profile-details > span {
   color: var(--muted);
@@ -228,9 +232,6 @@
 .sidebar-profile-card strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .sidebar-profile-card small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
 .sidebar-profile-card:hover { background: #f7f9fb; }
-.sidebar-profile-about { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px; margin-inline: -4px; border-radius: 8px; font-size: 14px; font-weight: 500; }
-.sidebar-profile-about small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; }
-.sidebar-profile-about:hover, .sidebar-profile-about.active { background: #edf3fa; }
 .sidebar-menu-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; background: #e9edf2; color: #475b72; }
 .sidebar-profile-panel .sidebar-profile-history { margin-top: 10px; padding-top: 14px; }
 

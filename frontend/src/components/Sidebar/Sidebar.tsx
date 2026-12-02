@@ -150,6 +150,7 @@ async function handleLogout() {
         {staff && <>
           <NavLink to="/staff" end className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`}><Icon name="building" />Tổng quan</NavLink>
           <NavLink to="/staff/bookings" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`}><Icon name="calendar" />Quản lý booking</NavLink>
+          <NavLink to="/staff/providers" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`}><Icon name="building" />Nhà cung cấp</NavLink>
           <NavLink to="/staff/rooms" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`}><Icon name="building" />Quản lý phòng</NavLink>
           <NavLink to="/staff/room-blocks" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`}><Icon name="clock" />Khóa lịch phòng</NavLink>
         </>}
@@ -209,7 +210,7 @@ async function handleLogout() {
                   <Icon name="users" size={20} />
                 </span>
                 <span className="sidebar-profile-details">
-                  <strong>{user.name}</strong>
+                  <strong title={user.name}>{user.name}</strong>
                 </span>
                 <Icon name="chevron" size={16} className="sidebar-profile-chevron" />
               </summary>
@@ -218,10 +219,6 @@ async function handleLogout() {
                 <NavLink to="/profile" className="sidebar-profile-card">
                   <span className="sidebar-profile-avatar"><Icon name="users" size={22} /></span>
                   <span><strong>{user.name}</strong><small>Xem trang cá nhân</small></span>
-                </NavLink>
-                <NavLink to="/profile" className="sidebar-profile-about">
-                  <span className="sidebar-menu-icon"><Icon name="users" size={18} /></span>
-                  <span>About me<small>Thông tin cá nhân</small></span>
                 </NavLink>
                 <NavLink to={staff ? '/staff/bookings' : '/bookings'} className="sidebar-profile-history">
                   <Icon name="calendar" size={17} />

@@ -1,5 +1,5 @@
 import { Check, Entity, PrimaryColumn, Column, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn,  } from "typeorm";
-import { Provider } from "../../../providers/entites/providers.entity.js";
+import { Provider } from "../../../providers/entities/providers.entity.js";
 
 
 @Entity('Room')
@@ -39,6 +39,7 @@ export class Room {
     @Column({type : 'integer'})
     capacity : number
 
+    // Legacy storage column, excluded from room API and booking pricing.
     @Column({type : 'integer'})
     pricePerHour : number
 
