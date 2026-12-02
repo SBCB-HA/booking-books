@@ -44,7 +44,6 @@ const roomExample = {
   name: 'Phòng họp A',
   description: 'Phòng họp có máy chiếu',
   capacity: 10,
-  pricePerHour: 200000,
   openTime: '08:00:00',
   closeTime: '22:00:00',
   imageUrl: null,
@@ -68,13 +67,6 @@ const roomEditableProperties = {
     type: 'integer' as const,
     minimum: 1,
     example: 10,
-  },
-  pricePerHour: {
-    type: 'integer' as const,
-    minimum: 0,
-    maximum: 10000000,
-    description: 'Giá một giờ, đơn vị đồng',
-    example: 200000,
   },
   openTime: {
     type: 'string' as const,
@@ -105,7 +97,7 @@ export class RoomsController {
   @ApiOperation({
     summary: 'Danh sách phòng',
     description:
-      'Chỉ trả phòng đang hoạt động thuộc Provider đang hoạt động.',
+      'Chỉ trả phòng đang hoạt động thuộc Provider đang hoạt động. Mọi phòng dùng bảng giá chung theo thời lượng, không có giá theo giờ riêng.',
   })
   @ApiQuery({
     name: 'q',
@@ -131,26 +123,6 @@ export class RoomsController {
     description: 'Sức chứa tối thiểu',
   })
   @ApiQuery({
-    name: 'minPrice',
-    required: false,
-    schema: {
-      type: 'integer',
-      minimum: 0,
-      maximum: 10000000,
-    },
-    description: 'Giá một giờ tối thiểu',
-  })
-  @ApiQuery({
-    name: 'maxPrice',
-    required: false,
-    schema: {
-      type: 'integer',
-      minimum: 0,
-      maximum: 10000000,
-    },
-    description: 'Giá một giờ tối đa',
-  })
-  @ApiQuery({
     name: 'page',
     required: false,
     schema: {
@@ -173,7 +145,7 @@ export class RoomsController {
   @ApiQuery({
     name: 'sortBy',
     required: false,
-    enum: ['name', 'createdAt', 'pricePerHour', 'capacity'],
+    enum: ['name', 'createdAt', 'capacity'],
     description: 'Mặc định: createdAt',
   })
   @ApiQuery({
@@ -195,7 +167,7 @@ export class RoomsController {
   })
   @ApiBadRequestResponse({
     description:
-      'Query không hợp lệ hoặc minPrice lớn hơn maxPrice',
+      'Query không hợp lệ; không hỗ trợ lọc hoặc sắp xếp theo giá giờ',
   })
   findAll(@Query() query: QueryRoomDTO) {
     return this.roomsService.findAll(query);
@@ -295,7 +267,6 @@ export class RoomsController {
         'providerId',
         'name',
         'capacity',
-        'pricePerHour',
         'openTime',
         'closeTime',
       ],
@@ -315,7 +286,7 @@ export class RoomsController {
     schema: { example: roomExample },
   })
   @ApiBadRequestResponse({
-    description: 'Body, sức chứa, giá hoặc giờ mở cửa không hợp lệ',
+    description: 'Body, sức chứa hoặc giờ mở cửa không hợp lệ',
   })
   @ApiUnauthorizedResponse({
     description: 'Chưa đăng nhập hoặc phiên không hợp lệ',
@@ -355,7 +326,6 @@ export class RoomsController {
       example: {
         name: 'Phòng họp A cập nhật',
         capacity: 15,
-        pricePerHour: 250000,
       },
     },
   })
@@ -366,7 +336,6 @@ export class RoomsController {
         ...roomExample,
         name: 'Phòng họp A cập nhật',
         capacity: 15,
-        pricePerHour: 250000,
       },
     },
   })

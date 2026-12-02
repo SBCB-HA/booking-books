@@ -1,7 +1,7 @@
 import { apiRequest, ApiError } from './client';
 export interface ManagedRoom {
   id: string; providerId: string; name: string; description: string | null; capacity: number;
-  pricePerHour: number; openTime: string; closeTime: string; imageUrl: string | null; isActive: boolean;
+  openTime: string; closeTime: string; imageUrl: string | null; isActive: boolean;
 }
 export interface ProviderOption { id: string; name: string }
 export interface RoomInput { name: string; description: string | null; capacity: number; openTime: string; closeTime: string; imageUrl: string | null }
@@ -14,8 +14,7 @@ export function getProviderOptions(page: number, signal?: AbortSignal) {
   return apiRequest<{ items: ProviderOption[]; total: number }>(`/providers?page=${page}&pageSize=50&sortBy=name&sortOrder=asc`, { signal });
 }
 export function createManagedRoom(input: RoomInput, providerId: string) {
-  // Giữ tương thích DTO phòng; booking mới sử dụng bảng giá chung theo thời lượng.
-  return apiRequest<ManagedRoom>('/rooms', { method: 'POST', body: JSON.stringify({ ...input, providerId, pricePerHour: 0 }) });
+  return apiRequest<ManagedRoom>('/rooms', { method: 'POST', body: JSON.stringify({ ...input, providerId }) });
 }
 export function updateManagedRoom(id: string, input: RoomInput) {
   return apiRequest<ManagedRoom>(`/rooms/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });

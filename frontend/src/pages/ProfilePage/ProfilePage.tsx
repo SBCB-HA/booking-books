@@ -78,27 +78,15 @@ export default function ProfilePage() {
                 </div>
                 <Link className="profile-bookings-button" to="/bookings"><Icon name="calendar" size={18} />Lịch sử đặt phòng</Link>
               </div>
-              <nav className="profile-tabs" aria-label="Điều hướng hồ sơ">
-                <span className="profile-tab-active" aria-current="page">Giới thiệu</span>
-                <Link to="/bookings">Lịch sử đặt phòng</Link>
-              </nav>
             </header>
 
             <div className="profile-content">
-              <section className="profile-intro">
-                <h2>Giới thiệu</h2>
-                <p>Thông tin tài khoản của bạn trên Roomly.</p>
-                <div className="profile-intro-row"><Icon name="users" size={18} /><span>{profile.name}</span></div>
-                <div className="profile-intro-row"><span className="profile-mail-symbol" aria-hidden="true">@</span><span>{profile.email}</span></div>
-              </section>
-
               <section className="profile-information" aria-labelledby="profile-information-title">
                 <header><h2 id="profile-information-title">Thông tin cá nhân</h2><p>Thông tin gắn với tài khoản đang đăng nhập.</p></header>
                 <dl className="profile-information-list">
                   <div><dt>Họ và tên</dt><dd>{profile.name}</dd></div>
                   <div><dt>Địa chỉ email</dt><dd>{profile.email}</dd></div>
                 </dl>
-                <Link className="profile-history-link" to="/bookings"><Icon name="calendar" size={18} /><span><strong>Lịch sử đặt phòng</strong><small>Xem và quản lý các cuộc hẹn của bạn</small></span></Link>
               </section>
             </div>
           </>

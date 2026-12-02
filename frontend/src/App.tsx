@@ -14,6 +14,7 @@ import RoomDetailPage from './pages/RoomDetailPage/RoomDetailPage';
 import BookingsPage from './pages/BookingsPage/BookingsPage';
 import CancellationPolicyPage from './pages/CancellationPolicyPage/CancellationPolicyPage';
 import StaffDashboardPage from './pages/StaffDashboardPage/StaffDashboardPage';
+import StaffProvidersPage from './pages/StaffProvidersPage/StaffProvidersPage';
 import StaffRoomsPage from './pages/StaffRoomsPage/StaffRoomsPage';
 import StaffRoomBlocksPage from './pages/StaffRoomBlocksPage/StaffRoomBlocksPage';
 
@@ -54,6 +55,7 @@ export default function App() {
           path="/staff/bookings"
           element={<StaffDashboardPage view="bookings" />}
         />
+        <Route path="/staff/providers" element={<StaffProvidersPage />} />
         <Route path="/staff/rooms" element={<StaffRoomsPage />} />
         <Route
           path="/staff/room-blocks"

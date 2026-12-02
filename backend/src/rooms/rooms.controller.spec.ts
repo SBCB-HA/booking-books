@@ -7,7 +7,7 @@ import {
 
 import { RoomsController } from './rooms.controller.js';
 import { RoomsService } from './rooms.service.js';
-import { Room } from './entites/room.entity/room.entity.js';
+import { Room } from './entities/room.entity/room.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { QueryRoomDTO } from './dto/query-room.dto.js';
 import { RoomAvailabilityQueryDTO } from './dto/room-availability-query.dto.js';
@@ -36,7 +36,7 @@ describe('RoomsController', () => {
       name: 'Phòng họp A',
       description: null,
       capacity: 10,
-      pricePerHour: 200000,
+
       openTime: '08:00:00',
       closeTime: '22:00:00',
       imageUrl: null,
@@ -51,7 +51,7 @@ describe('RoomsController', () => {
       providerId,
       name: 'Phòng họp A',
       capacity: 10,
-      pricePerHour: 200000,
+
       openTime: '08:00',
       closeTime: '22:00',
     });
@@ -83,9 +83,8 @@ describe('RoomsController', () => {
       q: 'họp',
       providerId,
       minCapacity: 5,
-      minPrice: 100000,
-      maxPrice: 300000,
-      sortBy: 'pricePerHour',
+
+      sortBy: 'capacity',
       sortOrder: 'asc',
       page: 2,
       pageSize: 5,

@@ -8,7 +8,7 @@ import {
   ManyToOne,
   PrimaryColumn,
 } from 'typeorm';
-import { Room } from '../../../rooms/entites/room.entity/room.entity.js';
+import { Room } from '../../../rooms/entities/room.entity/room.entity.js';
 
 @Entity('RoomBlock')
 @Index('room_block_room_start_idx', ['roomId', 'startAt'])

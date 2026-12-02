@@ -11,8 +11,8 @@ import { BookingsService } from './bookings.service.js';
 import { Booking, BookingStatus } from './entities/booking.entity.js';
 import { CreateBookingDTO } from './dto/create-booking.dto.js';
 import { QueryBookingDTO } from './dto/query-booking.dto.js';
-import { Room } from '../rooms/entites/room.entity/room.entity.js';
-import { Provider } from '../providers/entites/providers.entity.js';
+import { Room } from '../rooms/entities/room.entity/room.entity.js';
+import { Provider } from '../providers/entities/providers.entity.js';
 import { RoomBlock } from '../room-blocks/entities/room-block.entity/room-block.entity.js';
 import { Role } from '../users/entities/user.entity.js';
 

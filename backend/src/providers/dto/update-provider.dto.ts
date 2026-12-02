@@ -40,6 +40,7 @@ export class UpdateProviderDTO {
   )
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   description?: string | null;
 
   @Transform(({ value }) =>
@@ -48,5 +49,6 @@ export class UpdateProviderDTO {
   @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @IsNotEmpty()
+  @MaxLength(300)
   address?: string;
 }

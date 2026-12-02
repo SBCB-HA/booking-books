@@ -7,7 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
-import { Provider } from './entites/providers.entity.js';
+import { Provider } from './entities/providers.entity.js';
 import { CreateProviderDTO } from './dto/create-provider.dto.js';
 import { UpdateProviderDTO } from './dto/update-provider.dto.js';
 import { QueryProviderDTO } from './dto/query-provider.dto.js';
