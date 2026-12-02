@@ -78,3 +78,22 @@ Booking confirmation also checks overlapping RoomBlocks after taking Room and
 Provider locks. The confirmation integration suite directly inserts legacy
 overlapping fixtures into its disposable schema and verifies 409 ROOM_CLOSED,
 unchanged PENDING status, adjacent boundaries and blocks in other rooms.
+
+
+## Room edits and inactive-room block management
+
+Changes to capacity/opening hours take a Room write lock and reject with
+409 `ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS` when any PENDING/CONFIRMED booking
+whose end is still in the future would become invalid. Ongoing bookings are
+included; ended, cancelled and rejected history does not prevent room edits.
+The confirmation suite tests both lock orders between room edits and booking
+creation, compatible changes, and legacy invalid bookings. Legacy bookings
+return 409 `BOOKING_CAPACITY_EXCEEDED` or `OUTSIDE_OPENING_HOURS` on confirmation;
+rejection/cancellation remain possible.
+
+`GET /rooms/management` is restricted to STAFF/ADMIN and includes inactive rooms
+and rooms belonging to inactive providers, with the same pagination/search
+query as `/rooms`. The public route keeps its active-only behavior. The block
+management screen labels inactive rooms and permits viewing/removing old blocks,
+but disables block creation for them. Profile links route STAFF/ADMIN to
+`/staff/bookings` and CUSTOMER to `/bookings`. No migration is needed.

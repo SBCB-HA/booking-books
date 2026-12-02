@@ -1,4 +1,5 @@
-import { apiRequest, ApiError } from '../../api/client';
+import { ApiError } from '../../api/client';
+import { getCurrentUser, isStaff, type CurrentUser } from '../../api/auth';
 import useRequestState from '../../hooks/useRequestState';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,7 +7,7 @@ import AppLayout from '../../layouts/AppLayout/AppLayout';
 import { Icon } from '../../components/Sidebar/Sidebar';
 import './ProfilePage.css';
 
-type Profile = { id: string; name: string; email: string };
+type Profile = CurrentUser;
 
 export default function ProfilePage() {
   const [attempt, setAttempt] = useState(0);
@@ -20,7 +21,7 @@ export default function ProfilePage() {
 
     async function loadProfile() {
       try {
-        const data = await apiRequest<Profile>('/auth/me');
+        const data = await getCurrentUser();
         if (!ignore) setProfile(data);
       } catch (error) {
         if (ignore) return;
@@ -76,7 +77,7 @@ export default function ProfilePage() {
                   <h1>{profile.name}</h1>
                   <p>Tài khoản cá nhân</p>
                 </div>
-                <Link className="profile-bookings-button" to="/bookings"><Icon name="calendar" size={18} />Lịch sử đặt phòng</Link>
+                <Link className="profile-bookings-button" to={isStaff(profile.role) ? '/staff/bookings' : '/bookings'}><Icon name="calendar" size={18} />{isStaff(profile.role) ? 'Quản lý booking' : 'Lịch sử đặt phòng'}</Link>
               </div>
             </header>
 

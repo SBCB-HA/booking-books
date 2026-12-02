@@ -15,6 +15,8 @@ export function staffErrorMessage(error: unknown) {
   if (error.status === 403) return 'Tài khoản hiện tại không có quyền quản lý booking.';
   const errors: Record<string, string> = {
     INVALID_STATUS_TRANSITION: 'Booking đã thay đổi trạng thái. Vui lòng làm mới danh sách.',
+    BOOKING_CAPACITY_EXCEEDED: 'Số khách của booking vượt sức chứa hiện tại của phòng. Hãy từ chối hoặc hủy booking để xử lý.',
+    OUTSIDE_OPENING_HOURS: 'Booking nằm ngoài giờ mở cửa hiện tại của phòng. Hãy từ chối hoặc hủy booking để xử lý.',
     ROOM_CLOSED: 'Phòng đang bị khóa trong khoảng giờ đã đặt, không thể xác nhận booking. Vui lòng kiểm tra lịch khóa phòng.',
     BOOKING_ALREADY_STARTED: 'Booking đã bắt đầu, không thể xác nhận.',
     ROOM_INACTIVE: 'Phòng đã ngừng hoạt động, không thể xác nhận booking. Hãy từ chối hoặc hủy booking để xử lý.',

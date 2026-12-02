@@ -10,6 +10,10 @@ export function getManagedRooms(page: number, q: string, signal?: AbortSignal, p
   if (q.trim()) params.set('q', q.trim());
   return apiRequest<{ items: ManagedRoom[]; total: number }>(`/rooms?${params}`, { signal });
 }
+export function getRoomsForBlocks(page: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), pageSize: '50', sortBy: 'name', sortOrder: 'asc' });
+  return apiRequest<{ items: ManagedRoom[]; total: number }>(`/rooms/management?${params}`, { signal });
+}
 export function getProviderOptions(page: number, signal?: AbortSignal) {
   return apiRequest<{ items: ProviderOption[]; total: number }>(`/providers?page=${page}&pageSize=50&sortBy=name&sortOrder=asc`, { signal });
 }
@@ -25,5 +29,6 @@ export function managementError(error: unknown) {
   if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   if (error.status === 403) return 'Tài khoản không có quyền thực hiện thao tác này.';
   if (error.status === 404) return 'Phòng hoặc dữ liệu này không còn tồn tại. Hãy làm mới danh sách.';
+  if (error.message === 'ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS') return 'Thay đổi sức chứa hoặc giờ mở cửa ảnh hưởng booking đang chờ hoặc đã xác nhận. Hãy từ chối/hủy booking liên quan trước khi sửa phòng.';
   return error.message;
 }
