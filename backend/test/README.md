@@ -72,3 +72,9 @@ Provider and room entity imports now use `entities/`, replacing the misspelled
 
 Run `npm test` to cover Provider input limits, public contact visibility,
 STAFF/ADMIN permissions, legacy room-price rejection and the existing business rules.
+
+
+Booking confirmation also checks overlapping RoomBlocks after taking Room and
+Provider locks. The confirmation integration suite directly inserts legacy
+overlapping fixtures into its disposable schema and verifies 409 ROOM_CLOSED,
+unchanged PENDING status, adjacent boundaries and blocks in other rooms.

@@ -340,7 +340,7 @@ export class BookingsController {
   @ApiOperation({
     summary: 'Xác nhận booking',
     description:
-      'Chỉ STAFF hoặc ADMIN. Chuyển PENDING thành CONFIRMED trước giờ bắt đầu, khi phòng và nhà cung cấp còn hoạt động. Kiểm tra trong cùng transaction.',
+      'Chỉ STAFF hoặc ADMIN. Chuyển PENDING thành CONFIRMED trước giờ bắt đầu, khi phòng và nhà cung cấp còn hoạt động, không trùng lịch khóa phòng. Kiểm tra trong cùng transaction.',
   })
   @ApiParam({
     name: 'id',
@@ -359,7 +359,7 @@ export class BookingsController {
     description: 'Không tìm thấy booking',
   })
   @ApiConflictResponse({
-    description: 'INVALID_STATUS_TRANSITION; BOOKING_ALREADY_STARTED; ROOM_INACTIVE; PROVIDER_INACTIVE',
+    description: 'INVALID_STATUS_TRANSITION; BOOKING_ALREADY_STARTED; ROOM_INACTIVE; PROVIDER_INACTIVE; ROOM_CLOSED',
   })
   confirm(
     @Param('id', new ParseUUIDPipe()) id: string,

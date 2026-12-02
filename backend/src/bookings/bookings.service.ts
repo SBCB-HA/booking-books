@@ -37,7 +37,7 @@ export class BookingsService {
   constructor(
     @InjectRepository(Booking)
     private readonly bookings: Repository<Booking>,
-  ) {}
+  ) { }
 
   async createBooking(dto: CreateBookingDTO, actor: Actor) {
     if (actor.role !== Role.CUSTOMER) {
@@ -192,92 +192,92 @@ export class BookingsService {
   }
 
   async findMine(userId: string, query: QueryBookingDTO) {
-  return this.listBookings(query, userId);
-}
+    return this.listBookings(query, userId);
+  }
 
-async findAll(query: QueryBookingDTO) {
-  return this.listBookings(query);
-}
+  async findAll(query: QueryBookingDTO) {
+    return this.listBookings(query);
+  }
 
-private async listBookings(
-  query: QueryBookingDTO,
-  userId?: string,
-) {
-  if (
-    query.fromDate &&
-    query.toDate &&
-    query.fromDate > query.toDate
+  private async listBookings(
+    query: QueryBookingDTO,
+    userId?: string,
   ) {
-    throw new BadRequestException(
-      'Ngày bắt đầu bộ lọc không được sau ngày kết thúc',
-    );
-  }
+    if (
+      query.fromDate &&
+      query.toDate &&
+      query.fromDate > query.toDate
+    ) {
+      throw new BadRequestException(
+        'Ngày bắt đầu bộ lọc không được sau ngày kết thúc',
+      );
+    }
 
-  const qb = this.bookings
-    .createQueryBuilder('booking')
-    .where('1 = 1');
+    const qb = this.bookings
+      .createQueryBuilder('booking')
+      .where('1 = 1');
 
-  // ID chủ booking lấy từ Guard, không lấy từ query.
-  if (userId !== undefined) {
-    qb.andWhere('booking.userId = :userId', { userId });
-  }
+    // ID chủ booking lấy từ Guard, không lấy từ query.
+    if (userId !== undefined) {
+      qb.andWhere('booking.userId = :userId', { userId });
+    }
 
-  if (query.status) {
-    qb.andWhere('booking.status = :status', {
-      status: query.status,
-    });
-  }
+    if (query.status) {
+      qb.andWhere('booking.status = :status', {
+        status: query.status,
+      });
+    }
 
-  if (query.roomId) {
-    qb.andWhere('booking.roomId = :roomId', {
-      roomId: query.roomId,
-    });
-  }
+    if (query.roomId) {
+      qb.andWhere('booking.roomId = :roomId', {
+        roomId: query.roomId,
+      });
+    }
 
-  // Lọc theo giờ bắt đầu booking, tính ngày theo giờ Việt Nam.
-  if (query.fromDate) {
-    qb.andWhere(
-      `booking.startAt >= (
+    // Lọc theo giờ bắt đầu booking, tính ngày theo giờ Việt Nam.
+    if (query.fromDate) {
+      qb.andWhere(
+        `booking.startAt >= (
         CAST(:fromDate AS date)::timestamp
         AT TIME ZONE 'Asia/Ho_Chi_Minh'
       )`,
-      { fromDate: query.fromDate },
-    );
-  }
+        { fromDate: query.fromDate },
+      );
+    }
 
-  if (query.toDate) {
-    qb.andWhere(
-      `booking.startAt < (
+    if (query.toDate) {
+      qb.andWhere(
+        `booking.startAt < (
         (CAST(:toDate AS date) + 1)::timestamp
         AT TIME ZONE 'Asia/Ho_Chi_Minh'
       )`,
-      { toDate: query.toDate },
-    );
+        { toDate: query.toDate },
+      );
+    }
+
+    const sortColumns = {
+      createdAt: 'booking.createdAt',
+      startAt: 'booking.startAt',
+      totalAmount: 'booking.totalAmount',
+    };
+
+    const [bookings, total] = await qb
+      .orderBy(
+        sortColumns[query.sortBy],
+        query.sortOrder === 'asc' ? 'ASC' : 'DESC',
+      )
+      .addOrderBy('booking.id', 'ASC')
+      .skip((query.page - 1) * query.pageSize)
+      .take(query.pageSize)
+      .getManyAndCount();
+
+    return {
+      items: bookings.map((booking) => this.toResponse(booking)),
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+    };
   }
-
-  const sortColumns = {
-    createdAt: 'booking.createdAt',
-    startAt: 'booking.startAt',
-    totalAmount: 'booking.totalAmount',
-  };
-
-  const [bookings, total] = await qb
-    .orderBy(
-      sortColumns[query.sortBy],
-      query.sortOrder === 'asc' ? 'ASC' : 'DESC',
-    )
-    .addOrderBy('booking.id', 'ASC')
-    .skip((query.page - 1) * query.pageSize)
-    .take(query.pageSize)
-    .getManyAndCount();
-
-  return {
-    items: bookings.map((booking) => this.toResponse(booking)),
-    page: query.page,
-    pageSize: query.pageSize,
-    total,
-  };
-}
   async findBooking(id: string, actor: Actor) {
     const booking = await this.findAccessible(
       this.bookings.manager,
@@ -350,8 +350,6 @@ private async listBookings(
       }
 
       if (target === BookingStatus.CONFIRMED) {
-        // Keep availability stable until confirmation commits. Deactivation
-        // UPDATEs must wait for these shared row locks (Room, then Provider).
         const room = await manager.getRepository(Room).findOne({
           where: { id: booking.roomId },
           lock: { mode: 'pessimistic_read' },
@@ -367,6 +365,26 @@ private async listBookings(
         if (!provider || !provider.isActive) {
           throw new ConflictException('PROVIDER_INACTIVE');
         }
+
+        // Check blocks after locking the same Room used by block writes.
+        const blocked = await manager
+          .getRepository(RoomBlock)
+          .createQueryBuilder('block')
+          .where('block.roomId = :roomId', {
+            roomId: booking.roomId,
+          })
+          .andWhere('block.startAt < :endAt', {
+            endAt: booking.endAt,
+          })
+          .andWhere('block.endAt > :startAt', {
+            startAt: booking.startAt,
+          })
+          .getExists();
+
+        if (blocked) {
+          throw new ConflictException('ROOM_CLOSED');
+        }
+
       }
 
       // The room/provider locks may have waited: check start time afterwards.
@@ -463,7 +481,7 @@ private async listBookings(
 
     const cancellationFee =
       booking.status === BookingStatus.CONFIRMED &&
-      remaining < FREE_CANCEL_MS
+        remaining < FREE_CANCEL_MS
         ? Math.ceil(booking.totalAmount / 2)
         : 0;
 
