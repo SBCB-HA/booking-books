@@ -173,6 +173,21 @@ export class RoomsController {
     return this.roomsService.findAll(query);
   }
 
+  @Get('management')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Danh sách phòng quản lý, gồm phòng ngừng hoạt động',
+    description: 'Chỉ STAFF/ADMIN. Bao gồm phòng thuộc Provider ngừng hoạt động; hỗ trợ query và phân trang giống danh sách công khai.',
+  })
+  @ApiOkResponse({ schema: { example: { items: [roomExample], page: 1, pageSize: 10, total: 1 } } })
+  @ApiUnauthorizedResponse({ description: 'Chưa đăng nhập' })
+  @ApiForbiddenResponse({ description: 'Chỉ STAFF hoặc ADMIN' })
+  findForManagement(@Query() query: QueryRoomDTO) {
+    return this.roomsService.findForManagement(query);
+  }
+
   @Get(':id/availability')
   @ApiOperation({
     summary: 'Xem lịch phòng trong một ngày',
@@ -311,7 +326,7 @@ export class RoomsController {
   @ApiOperation({
     summary: 'Cập nhật phòng',
     description:
-      'Chỉ STAFF hoặc ADMIN. Gửi ít nhất một trường. Có thể xóa description hoặc imageUrl bằng null. Không đổi providerId.',
+      'Chỉ STAFF hoặc ADMIN. Gửi ít nhất một trường. Có thể xóa description hoặc imageUrl bằng null. Không đổi providerId. Thay đổi sức chứa/giờ mở cửa làm booking PENDING hoặc CONFIRMED chưa kết thúc không hợp lệ sẽ bị từ chối (409).',
   })
   @ApiParam({
     name: 'id',
@@ -352,7 +367,7 @@ export class RoomsController {
     description: 'Không tìm thấy phòng hoặc Provider',
   })
   @ApiConflictResponse({
-    description: 'Phòng hoặc Provider đã ngừng hoạt động',
+    description: 'Phòng hoặc Provider đã ngừng hoạt động; ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS: thay đổi ảnh hưởng booking còn hiệu lực',
   })
   updateRoom(
     @Param('id', new ParseUUIDPipe()) id: string,

@@ -21,13 +21,14 @@ describe('Provider validation and shared room pricing - HTTP contract', () => {
   const deleteProvider = jest.fn<ProvidersService['deleteProvider']>();
   const createRoom = jest.fn<RoomsService['createRoom']>();
   const updateRoom = jest.fn<RoomsService['updateRoom']>();
+  const listManagedRooms = jest.fn<RoomsService['findForManagement']>();
   const listRooms = jest.fn<RoomsService['findAll']>();
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [ProvidersController, RoomsController],
       providers: [
         { provide: ProvidersService, useValue: { createProvider, updateProvider, findAll, deleteProvider } },
-        { provide: RoomsService, useValue: { createRoom, updateRoom, findAll: listRooms } },
+        { provide: RoomsService, useValue: { createRoom, updateRoom, findAll: listRooms, findForManagement: listManagedRooms } },
         RolesGuard,
       ],
     }).overrideGuard(JwtAuthGuard).useValue({
@@ -44,6 +45,18 @@ describe('Provider validation and shared room pricing - HTTP contract', () => {
   });
   afterAll(async () => { await app.close(); });
   beforeEach(() => { jest.resetAllMocks(); });
+
+  it('management rooms endpoint rejects anonymous and CUSTOMER requests', async () => {
+    await request(app.getHttpServer()).get('/rooms/management').expect(401);
+    await request(app.getHttpServer()).get('/rooms/management').set('x-test-role', 'CUSTOMER').expect(403);
+    expect(listManagedRooms).not.toHaveBeenCalled();
+  });
+  it.each(['STAFF', 'ADMIN'])('%s can list inactive rooms through management endpoint', async role => {
+    listManagedRooms.mockResolvedValue({ items: [{ id, ...room, isActive: false }], total: 1, page: 1, pageSize: 10 } as Awaited<ReturnType<RoomsService['findForManagement']>>);
+    const response = await request(app.getHttpServer()).get('/rooms/management').set('x-test-role', role).expect(200);
+    expect(response.body.items[0].isActive).toBe(false);
+    expect(listManagedRooms).toHaveBeenCalled();
+  });
 
   it('normalizes provider input and accepts the correctly spelled description', async () => {
     await request(app.getHttpServer()).post('/providers').set('x-test-role', 'STAFF')

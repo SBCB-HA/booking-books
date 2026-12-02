@@ -366,6 +366,21 @@ export class BookingsService {
           throw new ConflictException('PROVIDER_INACTIVE');
         }
 
+        if (booking.guests > room.capacity) {
+          throw new ConflictException('BOOKING_CAPACITY_EXCEEDED');
+        }
+        const [opening] = await manager.query(`
+          SELECT (
+            ($1::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+              = ($2::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            AND ($1::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::time >= $3::time
+            AND ($2::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::time <= $4::time
+          ) AS "allowed"
+        `, [booking.startAt, booking.endAt, room.openTime, room.closeTime]);
+        if (!opening.allowed) {
+          throw new ConflictException('OUTSIDE_OPENING_HOURS');
+        }
+
         // Check blocks after locking the same Room used by block writes.
         const blocked = await manager
           .getRepository(RoomBlock)

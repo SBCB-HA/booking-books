@@ -359,7 +359,7 @@ export class BookingsController {
     description: 'Không tìm thấy booking',
   })
   @ApiConflictResponse({
-    description: 'INVALID_STATUS_TRANSITION; BOOKING_ALREADY_STARTED; ROOM_INACTIVE; PROVIDER_INACTIVE; ROOM_CLOSED',
+    description: 'INVALID_STATUS_TRANSITION; BOOKING_ALREADY_STARTED; ROOM_INACTIVE; PROVIDER_INACTIVE; ROOM_CLOSED; BOOKING_CAPACITY_EXCEEDED; OUTSIDE_OPENING_HOURS',
   })
   confirm(
     @Param('id', new ParseUUIDPipe()) id: string,

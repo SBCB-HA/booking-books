@@ -9,6 +9,7 @@ import type { EntityManager, Repository } from 'typeorm';
 
 import { RoomsService } from './rooms.service.js';
 import { Room } from './entities/room.entity/room.entity.js';
+import { Booking } from '../bookings/entities/booking.entity.js';
 import { Provider } from '../providers/entities/providers.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { UpdateRoomDTO } from './dto/update-room.dto.js';
@@ -58,15 +59,22 @@ describe('RoomsService', () => {
     findOne: jest.fn<Repository<Provider>['findOne']>(),
   };
 
+  const bookingQuery = {
+    where: jest.fn<(condition: string, parameters?: Record<string, unknown>) => unknown>(),
+    andWhere: jest.fn<(condition: string, parameters?: Record<string, unknown>) => unknown>(),
+    getExists: jest.fn<() => Promise<boolean>>(),
+  };
+  const bookingRepository = { createQueryBuilder: jest.fn<(alias: string) => typeof bookingQuery>() };
+
   const manager = {
     getRepository: jest.fn<
       (
-        entity: typeof Room | typeof Provider,
-      ) => typeof roomRepository | typeof providerRepository
+        entity: typeof Room | typeof Provider | typeof Booking,
+      ) => typeof roomRepository | typeof providerRepository | typeof bookingRepository
     >(),
 
     query: jest.fn<
-      (sql: string, parameters: unknown[]) => Promise<BlockedRange[]>
+      (sql: string, parameters: unknown[]) => Promise<Array<BlockedRange | { conflict: boolean }>>
     >(),
   };
 
@@ -121,6 +129,10 @@ describe('RoomsService', () => {
     jest.resetAllMocks();
 
     repository.createQueryBuilder.mockReturnValue(queryBuilder);
+    bookingRepository.createQueryBuilder.mockReturnValue(bookingQuery);
+    bookingQuery.where.mockReturnValue(bookingQuery);
+    bookingQuery.andWhere.mockReturnValue(bookingQuery);
+    bookingQuery.getExists.mockResolvedValue(false);
 
     [
       queryBuilder.innerJoin,
@@ -140,6 +152,8 @@ describe('RoomsService', () => {
       if (entity === Room) {
         return roomRepository;
       }
+
+      if (entity === Booking) return bookingRepository;
 
       if (entity === Provider) {
         return providerRepository;
@@ -174,7 +188,7 @@ describe('RoomsService', () => {
       generatedMaps: [],
     });
 
-    manager.query.mockResolvedValue([]);
+    manager.query.mockResolvedValue([{ conflict: false }]);
 
     service = new RoomsService(
       repository as unknown as Repository<Room>,
@@ -264,6 +278,12 @@ describe('RoomsService', () => {
       expect(queryBuilder.take).toHaveBeenCalledWith(5);
     });
 
+  });
+
+  it('management listing includes inactive rooms without changing the public filters', async () => {
+    await service.findForManagement(new QueryRoomDTO());
+    expect(queryBuilder.where).toHaveBeenCalledWith('1 = 1');
+    expect(queryBuilder.andWhere).not.toHaveBeenCalledWith('provider.isActive = :providerActive', expect.anything());
   });
 
   describe('findRoom', () => {
@@ -433,6 +453,26 @@ describe('RoomsService', () => {
       );
 
       expect(result).toEqual(updated);
+    });
+
+    it.each([{ capacity: 2 }, { openTime: '12:00' }, { closeTime: '10:00' }])('rejects room changes incompatible with live bookings: %j', async dto => {
+      bookingQuery.getExists.mockResolvedValue(true);
+      await expect(service.updateRoom('room-1', dto)).rejects.toMatchObject({ status: 409, message: 'ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS' });
+      expect(roomRepository.update).not.toHaveBeenCalled();
+      expect(bookingQuery.andWhere).toHaveBeenCalledWith('booking.endAt > clock_timestamp()');
+      expect(bookingQuery.andWhere).toHaveBeenCalledWith('booking.status IN (:...statuses)', { statuses: ['PENDING', 'CONFIRMED'] });
+      expect(roomRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(bookingQuery.getExists.mock.invocationCallOrder[0]);
+    });
+
+    it('allows compatible schedule/capacity changes', async () => {
+      await service.updateRoom('room-1', { capacity: 12, openTime: '07:00', closeTime: '23:00' });
+      expect(bookingQuery.andWhere).toHaveBeenCalledWith(expect.any(String), { capacity: 12, openTime: '07:00', closeTime: '23:00' });
+      expect(roomRepository.update).toHaveBeenCalled();
+    });
+
+    it('does not check bookings for unchanged opening times or descriptive edits', async () => {
+      await service.updateRoom('room-1', { name: 'Updated', openTime: '08:00', closeTime: '22:00' });
+      expect(bookingRepository.createQueryBuilder).not.toHaveBeenCalled();
     });
 
     it('body rỗng thì từ chối', async () => {

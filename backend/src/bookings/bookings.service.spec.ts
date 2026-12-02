@@ -777,7 +777,8 @@ describe('BookingsService', () => {
       await service.transition(bookingId, BookingStatus.CONFIRMED, staff);
       expect(roomRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(blockQuery.getExists.mock.invocationCallOrder[0]);
       expect(providerRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(blockQuery.getExists.mock.invocationCallOrder[0]);
-      expect(blockQuery.getExists.mock.invocationCallOrder[0]).toBeLessThan(manager.query.mock.invocationCallOrder[0]);
+      const clockCall = manager.query.mock.calls.findIndex(([sql]) => sql.includes('clock_timestamp'));
+      expect(blockQuery.getExists.mock.invocationCallOrder[0]).toBeLessThan(manager.query.mock.invocationCallOrder[clockCall]);
     });
 
     it.each([BookingStatus.REJECTED, BookingStatus.CANCELLED])('%s remains possible when a block overlaps', async target => {
@@ -785,6 +786,24 @@ describe('BookingsService', () => {
       const result = await service.transition(bookingId, target, staff, 'Không thể phục vụ');
       expect(result.status).toBe(target);
       expect(blockRepository.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('rejects confirmation if legacy booking exceeds current capacity', async () => {
+      roomRepository.findOne.mockResolvedValue(Object.assign(createRoom(), { capacity: 1 }));
+      await expect(service.transition(bookingId, BookingStatus.CONFIRMED, staff)).rejects.toMatchObject({ status: 409, message: 'BOOKING_CAPACITY_EXCEEDED' });
+      expect(bookingRepository.update).not.toHaveBeenCalled();
+    });
+    it('rejects confirmation outside current opening hours', async () => {
+      openingAllowed = false;
+      await expect(service.transition(bookingId, BookingStatus.CONFIRMED, staff)).rejects.toMatchObject({ status: 409, message: 'OUTSIDE_OPENING_HOURS' });
+      expect(bookingRepository.update).not.toHaveBeenCalled();
+    });
+    it.each([BookingStatus.REJECTED, BookingStatus.CANCELLED])('%s can resolve an invalid legacy booking', async target => {
+      roomRepository.findOne.mockResolvedValue(Object.assign(createRoom(), { capacity: 1 }));
+      openingAllowed = false;
+      const result = await service.transition(bookingId, target, staff, 'Không thể phục vụ');
+      expect(result.status).toBe(target);
+      expect(roomRepository.findOne).not.toHaveBeenCalled();
     });
 
     it.each([false, true])('room unavailable (missing=%s) gets 409 without confirming', async (missing) => {

@@ -10,6 +10,7 @@ import { Provider } from '../dist/providers/entities/providers.entity.js';
 import { Room } from '../dist/rooms/entities/room.entity/room.entity.js';
 import { Booking, BookingStatus } from '../dist/bookings/entities/booking.entity.js';
 import { RoomBlock } from '../dist/room-blocks/entities/room-block.entity/room-block.entity.js';
+import { RoomsService } from '../dist/rooms/rooms.service.js';
 import { BookingsService } from '../dist/bookings/bookings.service.js';
 
 const database = process.env.BOOKING_TEST_DATABASE;
@@ -160,3 +161,84 @@ test('a RoomBlock for another room does not prevent confirmation', async () => {
   const result = await service.transition(first.booking.id, BookingStatus.CONFIRMED, staff);
   assert.equal(result.status, BookingStatus.CONFIRMED);
 });
+
+
+const roomsService = new RoomsService(source.getRepository(Room));
+for (const { label, changes } of [
+  { label: 'capacity', changes: { capacity: 1 } },
+  { label: 'opening time', changes: { openTime: '12:00' } },
+  { label: 'closing time', changes: { closeTime: '10:30' } },
+]) {
+  for (const status of [BookingStatus.PENDING, BookingStatus.CONFIRMED]) {
+    test(`room edit rejects incompatible ${label} for ${status}`, async () => {
+      const { room, booking } = await prepare();
+      if (status === BookingStatus.CONFIRMED) await service.transition(booking.id, status, staff);
+      await assert.rejects(roomsService.updateRoom(room.id, changes), { status: 409, message: 'ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS' });
+      const unchanged = await source.getRepository(Room).findOneByOrFail({ id: room.id });
+      assert.equal(unchanged.capacity, 8); assert.equal(unchanged.openTime, '08:00:00'); assert.equal(unchanged.closeTime, '22:00:00');
+    });
+  }
+}
+test('room edit allows compatible capacity/opening changes and existing confirmation', async () => {
+  const { room, booking } = await prepare();
+  await roomsService.updateRoom(room.id, { capacity: 3, openTime: '09:00', closeTime: '12:00' });
+  assert.equal((await service.transition(booking.id, BookingStatus.CONFIRMED, staff)).status, BookingStatus.CONFIRMED);
+});
+for (const status of [BookingStatus.CANCELLED, BookingStatus.REJECTED]) {
+  test(`room edit ignores ${status} booking history`, async () => {
+    const { room, booking } = await prepare();
+    await service.transition(booking.id, status, staff, 'Không thể phục vụ');
+    await roomsService.updateRoom(room.id, { capacity: 1, openTime: '12:00', closeTime: '18:00' });
+  });
+}
+test('room edit also protects an ongoing confirmed booking', async () => {
+  const { room, booking } = await prepare();
+  await source.query(`UPDATE "${schema}"."Booking" SET "status" = 'CONFIRMED', "startAt" = to_timestamp(floor(extract(epoch FROM clock_timestamp())/900)*900)-interval '15 minutes', "endAt" = to_timestamp(floor(extract(epoch FROM clock_timestamp())/900)*900)+interval '45 minutes' WHERE "id" = $1`, [booking.id]);
+  await assert.rejects(roomsService.updateRoom(room.id, { capacity: 1 }), { status: 409, message: 'ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS' });
+});
+test('room edit ignores bookings which have already ended', async () => {
+  const { room, booking } = await prepare();
+  await source.query(`UPDATE "${schema}"."Booking" SET "status" = 'CONFIRMED', "startAt" = to_timestamp(floor(extract(epoch FROM clock_timestamp())/900)*900)-interval '2 hours', "endAt" = to_timestamp(floor(extract(epoch FROM clock_timestamp())/900)*900)-interval '1 hour' WHERE "id" = $1`, [booking.id]);
+  await roomsService.updateRoom(room.id, { capacity: 1 });
+});
+for (const { label, changes, code } of [
+  { label: 'capacity', changes: { capacity: 1 }, code: 'BOOKING_CAPACITY_EXCEEDED' },
+  { label: 'opening hours', changes: { openTime: '12:00', closeTime: '18:00' }, code: 'OUTSIDE_OPENING_HOURS' },
+]) {
+  test(`legacy incompatible ${label} cannot confirm but can reject`, async () => {
+    const { room, booking } = await prepare();
+    await source.getRepository(Room).update(room.id, changes);
+    await assert.rejects(service.transition(booking.id, BookingStatus.CONFIRMED, staff), { status: 409, message: code });
+    assert.equal((await source.getRepository(Booking).findOneByOrFail({ id: booking.id })).status, BookingStatus.PENDING);
+    assert.equal((await service.transition(booking.id, BookingStatus.REJECTED, staff, 'Không thể phục vụ')).status, BookingStatus.REJECTED);
+  });
+}
+
+
+for (const bookingFirst of [false, true]) {
+  test(`concurrency: ${bookingFirst ? 'booking creation' : 'room edit'} wins Room lock; incompatible operation fails`, async () => {
+    const { room, booking } = await prepare();
+    await service.transition(booking.id, BookingStatus.REJECTED, staff, 'Clear fixture');
+    const input = { roomId: room.id, startAt: `${date}T12:00:00+07:00`, durationMinutes: 60, guests: 2, contactName: 'Test', contactPhone: '0900000000' };
+    const locked = deferred(), resume = deferred();
+    const first = source.manager.transaction(async manager => {
+      if (bookingFirst) {
+        const scoped = new BookingsService({ manager: { transaction: (_isolation, work) => work(manager) } });
+        const result = await scoped.createBooking(input, actor);
+        locked.resolve(); await resume.promise; return result;
+      }
+      const scoped = new RoomsService({ manager: { transaction: work => work(manager) } });
+      const result = await scoped.updateRoom(room.id, { capacity: 1 });
+      locked.resolve(); await resume.promise; return result;
+    });
+    await locked.promise;
+    const second = bookingFirst ? roomsService.updateRoom(room.id, { capacity: 1 }) : service.createBooking(input, actor);
+    const settled = Promise.allSettled([first, second]);
+    try { await waitForLock(); } finally { resume.resolve(); }
+    const results = await settled;
+    assert.equal(results[0].status, 'fulfilled');
+    assert.equal(results[1].status, 'rejected');
+    assert.equal(results[1].reason.status, bookingFirst ? 409 : 400);
+    if (bookingFirst) assert.equal(results[1].reason.message, 'ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS');
+  });
+}

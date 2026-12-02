@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { EntityManager, QueryFailedError, Repository } from 'typeorm';
+import { Booking, BookingStatus } from '../bookings/entities/booking.entity.js';
 import { Provider } from '../providers/entities/providers.entity.js';
 import { Room } from './entities/room.entity/room.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
@@ -19,14 +20,17 @@ export class RoomsService {
     private readonly rooms: Repository<Room>,
   ) { }
 
-  async findAll(query: QueryRoomDTO) {
+  async findAll(query: QueryRoomDTO, includeInactive = false) {
     const qb = this.rooms
       .createQueryBuilder('room')
-      .innerJoin('room.provider', 'provider')
-      .where('room.isActive = :active', { active: true })
-      .andWhere('provider.isActive = :providerActive', {
-        providerActive: true,
-      });
+      .innerJoin('room.provider', 'provider');
+
+    if (includeInactive) {
+      qb.where('1 = 1');
+    } else {
+      qb.where('room.isActive = :active', { active: true })
+        .andWhere('provider.isActive = :providerActive', { providerActive: true });
+    }
 
     if (query.q) {
       qb.andWhere('room.name ILIKE :keyword', {
@@ -68,6 +72,10 @@ export class RoomsService {
       pageSize: query.pageSize,
       total,
     };
+  }
+
+  async findForManagement(query: QueryRoomDTO) {
+    return this.findAll(query, true);
   }
 
   async findRoom(id: string) {
@@ -161,6 +169,34 @@ export class RoomsService {
           dto.openTime ?? existing.openTime,
           dto.closeTime ?? existing.closeTime,
         );
+
+        const capacity = dto.capacity ?? existing.capacity;
+        const openTime = dto.openTime ?? existing.openTime;
+        const closeTime = dto.closeTime ?? existing.closeTime;
+        const scheduleChanged = capacity !== existing.capacity
+          || openTime.slice(0, 5) !== existing.openTime.slice(0, 5)
+          || closeTime.slice(0, 5) !== existing.closeTime.slice(0, 5);
+
+        if (scheduleChanged) {
+          // Room write lock serializes with booking creation/confirmation.
+          // Read the database clock after acquiring it; include ongoing bookings.
+          const incompatible = await manager.getRepository(Booking)
+            .createQueryBuilder('booking')
+            .where('booking.roomId = :roomId', { roomId: id })
+            .andWhere('booking.status IN (:...statuses)', { statuses: [BookingStatus.PENDING, BookingStatus.CONFIRMED] })
+            .andWhere('booking.endAt > clock_timestamp()')
+            .andWhere(`(
+              booking.guests > :capacity
+              OR (booking.startAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                <> (booking.endAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+              OR (booking.startAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::time < CAST(:openTime AS time)
+              OR (booking.endAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::time > CAST(:closeTime AS time)
+            )`, { capacity, openTime, closeTime })
+            .getExists();
+          if (incompatible) {
+            throw new ConflictException('ROOM_CHANGE_CONFLICTS_WITH_BOOKINGS');
+          }
+        }
 
         const definedChanges = Object.fromEntries(
           Object.entries(changes).filter(([, value]) => value !== undefined),
