@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { fileURLToPath } from 'node:url';
+import { MailModule, FileMailTransport, SmtpTransport } from '@nestjs/mail';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -7,6 +9,8 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { User } from '../users/entities/user.entity.js';
+import { PasswordResetToken } from './entities/password-reset-token.entity.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles/roles.guard.js';
 
@@ -14,9 +18,30 @@ import { RolesGuard } from './guards/roles/roles.guard.js';
   imports: [
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 5, blockDuration: 60_000 }],
-      errorMessage: 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 60 giây.',
+      errorMessage: 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau 60 giây.',
     }),
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, PasswordResetToken]),
+    MailModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const smtpUrl = config.get<string>('SMTP_URL');
+        const from = config.get<string>('MAIL_FROM');
+        const frontendUrl = config.get<string>('FRONTEND_URL');
+        if (config.get<string>('NODE_ENV') === 'production' && (!smtpUrl || !from || !frontendUrl)) {
+          throw new Error('Production cần SMTP_URL, MAIL_FROM và FRONTEND_URL để đặt lại mật khẩu');
+        }
+        return {
+          transport: smtpUrl
+            ? new SmtpTransport({ url: smtpUrl })
+            : new FileMailTransport({
+                directory: fileURLToPath(new URL('../../var/mail/', import.meta.url)),
+              }),
+          from: from || 'Roomly <no-reply@roomly.local>',
+          retry: false,
+        };
+      },
+    }),
 
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -31,7 +56,7 @@ import { RolesGuard } from './guards/roles/roles.guard.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, RolesGuard],
+  providers: [AuthService, PasswordResetService, JwtAuthGuard, RolesGuard],
 exports: [JwtModule, TypeOrmModule, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

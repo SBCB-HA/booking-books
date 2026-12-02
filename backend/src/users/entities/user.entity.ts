@@ -30,6 +30,9 @@ export class User {
 
     @Column({ type: 'boolean', default: true })
     isActive: boolean
+
+    @Column({ type: 'integer', default: 0 })
+    tokenVersion: number
     @CreateDateColumn({ type: 'timestamp', precision: 3 })
     createdAt!: Date;
 

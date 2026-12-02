@@ -31,3 +31,5 @@ backend/src/generated/prisma/
 AGENTS.md
 CLAUDE.md
 skills-lock.json
+# Email thử nghiệm chứa liên kết đặt lại mật khẩu
+backend/var/mail/

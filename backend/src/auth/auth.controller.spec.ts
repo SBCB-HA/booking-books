@@ -5,6 +5,7 @@ import type { CookieOptions, Response } from 'express';
 
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 import type { LoginDTO } from './dto/login.dto.js';
 import type { RegisterDTO } from './dto/register.dto.js';
 import type { AuthenticatedRequest } from './guards/jwt-auth/jwt-auth.guard.js';
@@ -68,6 +69,7 @@ describe('AuthController', () => {
     controller = new AuthController(
       authService as unknown as AuthService,
       configService as unknown as ConfigService,
+      { requestReset: jest.fn(), resetPassword: jest.fn() } as unknown as PasswordResetService,
     );
   });
 

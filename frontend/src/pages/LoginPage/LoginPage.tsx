@@ -1,6 +1,6 @@
 import './LoginPage.css'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { API_BASE_URL } from '../../api/client'
 import { loginDestination } from '../../api/auth'
 import AppLayout from '../../layouts/AppLayout/AppLayout'
@@ -228,6 +228,7 @@ export default function LoginPage({
               </button>
             </form>
 
+            <p className="auth-forgot"><Link to="/forgot-password">Quên mật khẩu?</Link></p>
             <p className="auth-register">
               Chưa có tài khoản?{' '}
               <button

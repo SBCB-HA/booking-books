@@ -8,6 +8,8 @@ import {
 
 import AppLayout from './layouts/AppLayout/AppLayout';
 import LoginPage from './pages/LoginPage/LoginPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage/ResetPasswordPage';
 import ExplorePage from './pages/ExplorePage/ExplorePage';
 import ProfilePage from './pages/ProfilePage/ProfilePage';
 import RoomDetailPage from './pages/RoomDetailPage/RoomDetailPage';
@@ -39,6 +41,8 @@ export default function App() {
         <Route path="/rooms/:roomId" element={<RoomDetailPage />} />
 
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route
           path="/register"
           element={<LoginPage initialMode="register" />}

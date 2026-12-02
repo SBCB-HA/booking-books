@@ -1,6 +1,9 @@
 import { Controller, Get, Body, Post, HttpCode, Res, Req, UseGuards } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service.js';
+import { PasswordResetService } from './password-reset.service.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { RegisterDTO } from './dto/register.dto.js';
 import { LoginDTO } from './dto/login.dto.js';
 import { ConfigService } from '@nestjs/config';
@@ -27,6 +30,7 @@ import {
 export class AuthController {
    constructor(private readonly authService: AuthService,
       private readonly configService: ConfigService,
+      private readonly passwordReset: PasswordResetService,
    ) { }
    @Post('register')
    @ApiOperation({ summary: 'Đăng ký tài khoản CUSTOMER' })
@@ -43,6 +47,27 @@ export class AuthController {
    register(@Body() dto: RegisterDTO) {
       return this.authService.register(dto);
    }
+   @Post('forgot-password')
+   @UseGuards(ThrottlerGuard)
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Gửi liên kết đặt lại mật khẩu (nếu tài khoản tồn tại)' })
+   @ApiOkResponse({ description: 'Luôn trả cùng thông báo để không lộ tài khoản' })
+   @ApiTooManyRequestsResponse({ description: 'Vượt giới hạn yêu cầu' })
+   forgotPassword(@Body() dto: ForgotPasswordDto) {
+      return this.passwordReset.requestReset(dto);
+   }
+
+   @Post('reset-password')
+   @UseGuards(ThrottlerGuard)
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Đặt lại mật khẩu bằng token dùng một lần' })
+   @ApiOkResponse({ description: 'Đặt lại mật khẩu thành công' })
+   @ApiBadRequestResponse({ description: 'Token không hợp lệ, đã dùng hoặc hết hạn' })
+   @ApiTooManyRequestsResponse({ description: 'Vượt giới hạn yêu cầu' })
+   resetPassword(@Body() dto: ResetPasswordDto) {
+      return this.passwordReset.resetPassword(dto);
+   }
+
    @Post('login')
    @UseGuards(ThrottlerGuard)
    @HttpCode(200)
