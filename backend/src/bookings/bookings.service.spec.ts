@@ -761,6 +761,32 @@ describe('BookingsService', () => {
       expect(manager.query.mock.invocationCallOrder[0]).toBeLessThan(bookingRepository.update.mock.invocationCallOrder[0]);
     });
 
+    it.each([Role.STAFF, Role.ADMIN])('%s cannot confirm a booking overlapping a RoomBlock', async role => {
+      blockQuery.getExists.mockResolvedValue(true);
+      await expect(service.transition(bookingId, BookingStatus.CONFIRMED, { sub: 'operator', role }))
+        .rejects.toMatchObject({ status: 409, message: 'ROOM_CLOSED' });
+      expect(currentBooking.status).toBe(BookingStatus.PENDING);
+      expect(bookingRepository.update).not.toHaveBeenCalled();
+      expect(blockQuery.where).toHaveBeenCalledWith('block.roomId = :roomId', { roomId: currentBooking.roomId });
+      expect(blockQuery.andWhere).toHaveBeenCalledWith('block.startAt < :endAt', { endAt: currentBooking.endAt });
+      expect(blockQuery.andWhere).toHaveBeenCalledWith('block.endAt > :startAt', { startAt: currentBooking.startAt });
+      expect(providerRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(blockQuery.getExists.mock.invocationCallOrder[0]);
+    });
+
+    it('checks block availability after Room/Provider locks and before reading the clock', async () => {
+      await service.transition(bookingId, BookingStatus.CONFIRMED, staff);
+      expect(roomRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(blockQuery.getExists.mock.invocationCallOrder[0]);
+      expect(providerRepository.findOne.mock.invocationCallOrder[0]).toBeLessThan(blockQuery.getExists.mock.invocationCallOrder[0]);
+      expect(blockQuery.getExists.mock.invocationCallOrder[0]).toBeLessThan(manager.query.mock.invocationCallOrder[0]);
+    });
+
+    it.each([BookingStatus.REJECTED, BookingStatus.CANCELLED])('%s remains possible when a block overlaps', async target => {
+      blockQuery.getExists.mockResolvedValue(true);
+      const result = await service.transition(bookingId, target, staff, 'Không thể phục vụ');
+      expect(result.status).toBe(target);
+      expect(blockRepository.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
     it.each([false, true])('room unavailable (missing=%s) gets 409 without confirming', async (missing) => {
       roomRepository.findOne.mockResolvedValue(missing ? null : Object.assign(createRoom(), { isActive: false }));
       await expect(service.transition(bookingId, BookingStatus.CONFIRMED, staff)).rejects.toMatchObject({ status: 409, message: 'ROOM_INACTIVE' });

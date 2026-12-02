@@ -131,3 +131,32 @@ for (const entity of [Room, Provider]) {
     assert.equal((await source.getRepository(entity).findOneByOrFail({ id })).isActive, false);
   });
 }
+
+
+// Insert directly to reproduce overlapping legacy/imported data that the current
+// RoomBlock API would reject. These fixtures exist only in the disposable schema.
+for (const [label, start, end, blocked] of [
+  ['overlaps start', '09:30', '10:30', true],
+  ['inside booking', '10:15', '10:45', true],
+  ['contains booking', '09:00', '12:00', true],
+  ['adjacent before', '09:00', '10:00', false],
+  ['adjacent after', '11:00', '12:00', false],
+]) {
+  test(`confirmation checks legacy RoomBlock: ${label}`, async () => {
+    const { room, booking } = await prepare();
+    await source.getRepository(RoomBlock).save({ id: randomUUID(), roomId: room.id, startAt: new Date(`${date}T${start}:00+07:00`), endAt: new Date(`${date}T${end}:00+07:00`), reason: 'Legacy fixture' });
+    if (blocked) {
+      await assert.rejects(service.transition(booking.id, BookingStatus.CONFIRMED, staff), { status: 409, message: 'ROOM_CLOSED' });
+      assert.equal((await source.getRepository(Booking).findOneByOrFail({ id: booking.id })).status, BookingStatus.PENDING);
+    } else {
+      const result = await service.transition(booking.id, BookingStatus.CONFIRMED, staff);
+      assert.equal(result.status, BookingStatus.CONFIRMED);
+    }
+  });
+}
+test('a RoomBlock for another room does not prevent confirmation', async () => {
+  const first = await prepare(), second = await prepare();
+  await source.getRepository(RoomBlock).save({ id: randomUUID(), roomId: second.room.id, startAt: new Date(`${date}T10:00:00+07:00`), endAt: new Date(`${date}T11:00:00+07:00`), reason: 'Another room' });
+  const result = await service.transition(first.booking.id, BookingStatus.CONFIRMED, staff);
+  assert.equal(result.status, BookingStatus.CONFIRMED);
+});
