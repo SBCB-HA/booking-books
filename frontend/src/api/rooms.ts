@@ -46,7 +46,7 @@ export interface RoomAvailabilityData {
   stepMinutes: number;
   minDurationMinutes: number;
   maxDurationMinutes: number;
-  blockedRanges: { type: 'BOOKING' | 'ROOM_BLOCK'; startAt: string; endAt: string }[];
+  blockedRanges: { type: 'BOOKING' | 'ROOM_BLOCK'; startAt: string; endAt: string; reason?: string | null }[];
 }
 export function getRoomAvailability(id: string, date: string, signal?: AbortSignal) {
   return apiRequest<RoomAvailabilityData>(`/rooms/${encodeURIComponent(id)}/availability?${new URLSearchParams({ date })}`, { signal });

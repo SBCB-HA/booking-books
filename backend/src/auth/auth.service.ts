@@ -90,6 +90,7 @@ export class AuthService {
                 passwordHash: true,
                 role: true,
                 isActive: true,
+                tokenVersion: true,
             },
         });
 
@@ -105,6 +106,7 @@ export class AuthService {
         const accessToken = await this.jwtService.signAsync({
             sub: user.id,
             role: user.role,
+            ver: user.tokenVersion ?? 0,
         });
 
         return { accessToken, user: this.toResponse(user) };

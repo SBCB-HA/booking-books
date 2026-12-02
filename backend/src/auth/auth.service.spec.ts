@@ -88,6 +88,7 @@ describe('AuthService', () => {
       expect(jwtService.signAsync).toHaveBeenCalledWith({
         sub: user.id,
         role: Role.CUSTOMER,
+        ver: 0,
       });
 
       expect(result).toEqual({

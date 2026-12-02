@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { Test } from '@nestjs/testing';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { PasswordResetService } from './password-reset.service.js';
+import { PasswordResetToken } from './entities/password-reset-token.entity.js';
 import { UnauthorizedException, ValidationPipe, type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AuthModule } from './auth.module.js';
@@ -21,9 +23,11 @@ describe('Login rate limit - HTTP', () => {
     login.mockRejectedValue(new UnauthorizedException('Email hoặc mật khẩu không đúng'));
     const module = await Test.createTestingModule({ imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), AuthModule] })
       .overrideProvider(AuthService).useValue({ login, register })
+      .overrideProvider(PasswordResetService).useValue({ requestReset: jest.fn(), resetPassword: jest.fn() })
       .overrideProvider(getRepositoryToken(User)).useValue({})
+      .overrideProvider(getRepositoryToken(PasswordResetToken)).useValue({})
       .overrideProvider(ConfigService).useValue({
-        get: () => 'development',
+        get: (key: string) => key === 'NODE_ENV' ? 'development' : undefined,
         getOrThrow: () => 'test-only-jwt-secret',
       })
       .compile();

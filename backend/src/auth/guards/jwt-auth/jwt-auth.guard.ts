@@ -13,6 +13,7 @@ import { Role, User } from '../../../users/entities/user.entity.js';
 
 type JwtPayload = {
   sub: string;
+  ver?: number;
 };
 
 export type AuthenticatedRequest = Request & {
@@ -65,11 +66,16 @@ export class JwtAuthGuard implements CanActivate {
         id: true,
         role: true,
         isActive: true,
+        tokenVersion: true,
       },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Tài khoản không hoạt động');
+    }
+
+    if ((payload.ver ?? 0) !== (user.tokenVersion ?? 0)) {
+      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
     }
 
     request.user = {

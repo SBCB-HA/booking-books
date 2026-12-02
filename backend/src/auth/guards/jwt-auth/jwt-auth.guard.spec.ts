@@ -34,6 +34,7 @@ const users = {
         id: boolean;
         role: boolean;
         isActive: boolean;
+        tokenVersion: boolean;
       };
     }) => Promise<Partial<User> | null>
   >(),
@@ -149,6 +150,13 @@ const users = {
     expect(request.user).toBeUndefined();
   });
 
+  it('từ chối JWT cũ sau khi đặt lại mật khẩu', async () => {
+    jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1', ver: 0 });
+    users.findOne.mockResolvedValue({ id: 'user-1', role: Role.CUSTOMER, isActive: true, tokenVersion: 1 });
+    await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+    expect(request.user).toBeUndefined();
+  });
+
   it('JWT hợp lệ: gắn user và lấy role hiện tại từ DB', async () => {
     // Role trong token đã cũ.
     jwtService.verifyAsync.mockResolvedValue({
@@ -177,6 +185,7 @@ const users = {
         id: true,
         role: true,
         isActive: true,
+        tokenVersion: true,
       },
     });
 
