@@ -10,7 +10,6 @@ export interface RoomCardData {
   openTime: string;
   closeTime: string;
 }
-
 // Bộ ảnh minh họa dùng chung để thử gallery; thay bằng ảnh thật của từng phòng sau.
 // Dữ liệu chỉ để xem giao diện. Thay bằng dữ liệu API khi tự triển khai logic.
 // address, image, amenities là dữ liệu thiết kế mẫu, chưa phải contract backend.
@@ -20,4 +19,3 @@ export const previewRooms: RoomCardData[] = [
   { id: 'preview-orchid', name: 'Orchid Hall', image: 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-glass-DxM-SXuD.png', images: ['https://roomly-quarter-hour-reservations.lovable.app/assets/room-glass-DxM-SXuD.png', 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-creative-DulDxymt.png', 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-boardroom-Dnev_SUb.png', 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-huddle-BFh4b0pS.png'], address: 'Tầng 8 · Greenpoint Tower', capacity: 12, amenities: ['Màn hình 65 inch', 'Gọi video'], description: 'Phòng họp rộng với cửa kính và tầm nhìn thoáng. Phù hợp cho gặp khách hàng, họp đội ngũ và hội nghị trực tuyến.', openTime: '08:00', closeTime: '20:00' },
   { id: 'preview-collab', name: 'Collab Lab', image: 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-creative-DulDxymt.png', images: ['https://roomly-quarter-hour-reservations.lovable.app/assets/room-creative-DulDxymt.png', 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-boardroom-Dnev_SUb.png', 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-huddle-BFh4b0pS.png', 'https://roomly-quarter-hour-reservations.lovable.app/assets/room-glass-DxM-SXuD.png'], address: 'Tầng 2 · Greenpoint Tower', capacity: 6, amenities: ['Bảng trắng', 'Ghế linh hoạt'], description: 'Không gian sáng tạo dành cho workshop nhỏ và những buổi phát triển ý tưởng. Bàn ghế linh hoạt, dễ dàng sắp xếp theo nhu cầu.', openTime: '09:00', closeTime: '19:00' },
 ];
-
