@@ -119,14 +119,20 @@ export class AuthController {
 
    }
    @Post('logout')
+   @UseGuards(JwtAuthGuard)
+   @ApiCookieAuth()
    @HttpCode(200)
-   @ApiOperation({ summary: 'Đăng xuất và xóa cookie đăng nhập' })
+   @ApiOperation({ summary: 'Đăng xuất khỏi tất cả thiết bị và xóa cookie đăng nhập' })
    @ApiOkResponse({
-      description: 'Đã gửi lệnh xóa cookie access_token',
+      description: 'Đã thu hồi các phiên cũ và xóa cookie access_token',
       type: LogoutResponseDTO,
    })
-   @HttpCode(200)
-   logout(@Res({ passthrough: true }) response: Response) {
+   @ApiUnauthorizedResponse({ description: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn' })
+   async logout(
+      @Req() request: AuthenticatedRequest,
+      @Res({ passthrough: true }) response: Response,
+   ) {
+      await this.authService.logoutAll(request.user!.sub);
       response.clearCookie('access_token', {
          httpOnly: true,
          secure: this.configService.get<string>('NODE_ENV') === 'production',

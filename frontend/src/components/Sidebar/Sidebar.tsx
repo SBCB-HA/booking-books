@@ -113,7 +113,8 @@ async function handleLogout() {
           },
         );
 
-        if (!response.ok) {
+        // Cookie hết hạn hoặc đã bị thu hồi thì không còn phiên để đăng xuất.
+        if (!response.ok && response.status !== 401) {
           throw new Error('Đăng xuất thất bại');
         }
 
@@ -231,7 +232,7 @@ async function handleLogout() {
                   disabled={isLoggingOut}
                 >
                   <Icon name="login" size={17} />
-                  {isLoggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
+                  {isLoggingOut ? 'Đang đăng xuất…' : 'Đăng xuất tất cả thiết bị'}
                 </button>
 
                 {logoutError && (

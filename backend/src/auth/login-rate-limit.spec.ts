@@ -79,11 +79,11 @@ describe('Login rate limit - HTTP', () => {
     expect(login).not.toHaveBeenCalled();
   });
 
-  it('does not throttle registration or logout when login is blocked', async () => {
+  it('does not throttle registration or guarded logout when login is blocked', async () => {
     await exhaustLimit();
     await request(app.getHttpServer()).post('/auth/login').send(credentials).expect(429);
     for (let index = 0; index < 6; index++) {
-      await request(app.getHttpServer()).post('/auth/logout').expect(200);
+      await request(app.getHttpServer()).post('/auth/logout').expect(401);
       await request(app.getHttpServer()).post('/auth/register')
         .send({ name: 'Test User', ...credentials }).expect(201);
     }

@@ -36,6 +36,8 @@ describe('AuthController', () => {
     getProfile: jest.fn<
       (id: string) => Promise<typeof user>
     >(),
+
+    logoutAll: jest.fn<(id: string) => Promise<void>>(),
   };
 
   const configService = {
@@ -60,6 +62,7 @@ describe('AuthController', () => {
     authService.register.mockReset();
     authService.login.mockReset();
     authService.getProfile.mockReset();
+    authService.logoutAll.mockReset();
     configService.get.mockReset();
     response.cookie.mockReset();
     response.clearCookie.mockReset();
@@ -172,13 +175,17 @@ describe('AuthController', () => {
     ['development', false],
     ['production', true],
   ] as const)(
-    'logout: xóa cookie đúng trong môi trường %s',
-    (environment, secure) => {
+    'logout: thu hồi phiên và xóa cookie trong môi trường %s',
+    async (environment, secure) => {
       configService.get.mockReturnValue(environment);
+      authService.logoutAll.mockResolvedValue();
 
-      const result = controller.logout(
+      const result = await controller.logout(
+        { user: { sub: user.id, role: user.role } } as AuthenticatedRequest,
         response as unknown as Response,
       );
+
+      expect(authService.logoutAll).toHaveBeenCalledWith(user.id);
 
       expect(response.clearCookie).toHaveBeenCalledWith(
         'access_token',
@@ -195,4 +202,15 @@ describe('AuthController', () => {
       });
     },
   );
+
+  it('logout: không báo thành công khi không thu hồi được phiên', async () => {
+    authService.logoutAll.mockRejectedValue(new UnauthorizedException());
+
+    await expect(controller.logout(
+      { user: { sub: user.id, role: user.role } } as AuthenticatedRequest,
+      response as unknown as Response,
+    )).rejects.toThrow(UnauthorizedException);
+
+    expect(response.clearCookie).not.toHaveBeenCalled();
+  });
 });

@@ -37,6 +37,10 @@ describe('AuthService', () => {
     create: jest.fn<(input: Partial<User>) => User>(),
 
     save: jest.fn<(input: User) => Promise<User>>(),
+
+    increment: jest.fn<
+      (where: { id: string }, property: string, value: number) => Promise<{ affected: number }>
+    >(),
   };
 
   const jwtService = {
@@ -50,6 +54,7 @@ describe('AuthService', () => {
     users.findOneBy.mockReset();
     users.create.mockReset();
     users.save.mockReset();
+    users.increment.mockReset();
     jwtService.signAsync.mockReset();
 
     users.create.mockImplementation((input) =>
@@ -73,6 +78,22 @@ describe('AuthService', () => {
     }).compile();
 
     service = module.get(AuthService);
+  });
+
+  describe('logoutAll', () => {
+    it('tăng tokenVersion bằng một lệnh cập nhật nguyên tử', async () => {
+      users.increment.mockResolvedValue({ affected: 1 });
+
+      await expect(service.logoutAll(user.id)).resolves.toBeUndefined();
+      expect(users.increment).toHaveBeenCalledWith(
+        { id: user.id }, 'tokenVersion', 1,
+      );
+    });
+
+    it('từ chối nếu tài khoản không còn tồn tại', async () => {
+      users.increment.mockResolvedValue({ affected: 0 });
+      await expect(service.logoutAll(user.id)).rejects.toThrow(UnauthorizedException);
+    });
   });
 
   describe('login', () => {

@@ -122,6 +122,13 @@ export class AuthService {
         return this.toResponse(user);
     }
 
+    async logoutAll(userId: string): Promise<void> {
+        const result = await this.users.increment({ id: userId }, 'tokenVersion', 1);
+        if (result.affected !== 1) {
+            throw new UnauthorizedException('Tài khoản không hoạt động');
+        }
+    }
+
     private normalizeEmail(email: string): string {
         return email.trim().toLowerCase();
     }
