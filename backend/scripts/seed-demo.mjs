@@ -95,21 +95,35 @@ async function main() {
     return;
   }
   if (process.env.NODE_ENV === 'production') throw new Error('Không seed trên production.');
-  if (!process.env.DATABASE_URL) throw new Error('Thiếu DATABASE_URL trong backend/.env');
+  if (!process.env.DATABASE_URL) throw new Error('Thiếu DATABASE_URL.');
   if (new Set(photos).size !== rooms.length) throw new Error('Ảnh phòng bị trùng hoặc thiếu.');
+  const customerArgs = process.argv.filter((arg) => arg.startsWith('--customer-email='));
+  if (customerArgs.length > 1) throw new Error('Chỉ chọn một tài khoản CUSTOMER cho booking mẫu.');
+  const customerEmail = customerArgs[0]?.slice('--customer-email='.length).trim().toLowerCase();
+  if (customerArgs.length && !customerEmail) throw new Error('Thiếu email CUSTOMER sau --customer-email=.');
 
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   try {
     await client.query('BEGIN');
-    const account = await client.query(
-      'SELECT id, name FROM "User" WHERE email = $1 AND role = $2 AND "isActive" = true',
-      ['hoaidam@gmail.com', 'CUSTOMER'],
-    );
-    if (account.rowCount !== 1) {
-      throw new Error('Cần tài khoản CUSTOMER hoaidam@gmail.com đang hoạt động để tạo booking mẫu.');
+    let customer = null;
+    if (customerEmail) {
+      const account = await client.query(
+        'SELECT id, name FROM "User" WHERE lower(email) = $1 AND role = $2 AND "isActive" = true',
+        [customerEmail, 'CUSTOMER'],
+      );
+      if (account.rowCount !== 1) {
+        throw new Error(`Không tìm thấy CUSTOMER đang hoạt động: ${customerEmail}.`);
+      }
+      customer = account.rows[0];
+      const existing = await client.query(
+        'SELECT DISTINCT "userId" FROM "Booking" WHERE id = ANY($1::text[])',
+        [bookings.map(([key]) => seedId(`booking:${key}`))],
+      );
+      if (existing.rows.some((row) => row.userId !== customer.id)) {
+        throw new Error('Booking mẫu đã thuộc CUSTOMER khác; không thể gán lại bằng seed.');
+      }
     }
-    const customer = account.rows[0];
     let providerCount = 0, roomCount = 0, bookingCount = 0, blockCount = 0;
 
     for (const [key, name, description, email, phone, address] of providers) {
@@ -128,14 +142,16 @@ async function main() {
           key !== 'retreat']);
     }
 
-    for (const [key, roomKey, day, start, end, guests, status, total] of bookings) {
-      bookingCount += await insert(client, 'Booking',
-        ['id', 'userId', 'roomId', 'startAt', 'endAt', 'guests', 'contactName', 'contactPhone',
-          'note', 'status', 'totalAmount', 'cancellationFee', 'cancelledAt', 'statusReason'],
-        [seedId(`booking:${key}`), customer.id, seedId(`room:${roomKey}`), at(day, start), at(day, end),
-          guests, customer.name, '0901234567', 'Lịch mẫu để kiểm tra giao diện', status, total, 0,
-          status === 'CANCELLED' ? new Date() : null,
-          status === 'REJECTED' ? 'Không còn phù hợp với lịch họp' : null]);
+    if (customer) {
+      for (const [key, roomKey, day, start, end, guests, status, total] of bookings) {
+        bookingCount += await insert(client, 'Booking',
+          ['id', 'userId', 'roomId', 'startAt', 'endAt', 'guests', 'contactName', 'contactPhone',
+            'note', 'status', 'totalAmount', 'cancellationFee', 'cancelledAt', 'statusReason'],
+          [seedId(`booking:${key}`), customer.id, seedId(`room:${roomKey}`), at(day, start), at(day, end),
+            guests, customer.name, '0901234567', 'Lịch mẫu để kiểm tra giao diện', status, total, 0,
+            status === 'CANCELLED' ? new Date() : null,
+            status === 'REJECTED' ? 'Không còn phù hợp với lịch họp' : null]);
+      }
     }
 
     for (const [key, roomKey, day, start, end, reason] of [
@@ -149,8 +165,8 @@ async function main() {
 
     await client.query(apply ? 'COMMIT' : 'ROLLBACK');
     console.log(`${apply ? 'Đã thêm' : 'Kiểm tra hợp lệ, chưa lưu'} ${providerCount} Provider, ${roomCount} phòng, ${bookingCount} booking, ${blockCount} RoomBlock.`);
-    console.log('Tổng bộ mẫu: 4 Provider, 20 phòng (19 đang hoạt động), 6 booking, 2 RoomBlock.');
-    console.log('Booking mẫu thuộc tài khoản hoaidam@gmail.com. Không tạo, xóa hay đổi role User.');
+    console.log(`Bộ mẫu dùng chung: 4 Provider, 20 phòng (19 đang hoạt động), 2 RoomBlock.${customer ? ' Thêm 6 booking cho CUSTOMER được chọn.' : ''}`);
+    console.log('Không tạo, xóa hay đổi role User. Dữ liệu phòng dùng chung cho mọi tài khoản.');
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

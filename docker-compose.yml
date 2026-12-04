@@ -26,6 +26,19 @@ services:
     command: ["./node_modules/.bin/typeorm", "migration:run", "-d", "dist/database/data-source.js"]
     restart: "no"
 
+  seed:
+    build:
+      context: ./backend
+      target: runtime
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      NODE_ENV: development
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "scripts/seed-demo.mjs", "--apply"]
+    restart: "no"
+
   backend:
     build:
       context: ./backend
@@ -42,7 +55,7 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
     restart: unless-stopped
 
