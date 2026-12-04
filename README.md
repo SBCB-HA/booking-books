@@ -1,67 +1,69 @@
-# Roomly - Đặt phòng họp theo giờ
+# Roomly — Hourly Meeting Room Booking
 
-Roomly là ứng dụng web giúp khách hàng tìm phòng họp, xem lịch còn trống và đặt phòng theo khung giờ. Nhân viên quản lý nhà cung cấp, phòng họp, lịch khóa phòng và xử lý yêu cầu đặt phòng.
+Roomly is a web application that lets customers find meeting rooms, check availability, and book time slots. Staff manage providers, rooms, room blocks, and booking requests.
 
-## Tài liệu dự án
+## Project documentation
 
-- [Đặc tả phần mềm Roomly (Word)](docs/roomly-dac-ta-phan-mem.docx): nghiệp vụ, vai trò, từ điển dữ liệu, thuật toán, API, mã lỗi, unit test và phạm vi hiện tại.
-- [Giao diện Roomly trên Figma](https://www.figma.com/design/c1n7osSBg7gyKUieVukdii/ROMLY---FIGMA?node-id=0-1&p=f&t=QZHKPN6s87f6cCoM-0).
+- [Roomly software specification (Word)](docs/roomly-dac-ta-phan-mem.docx): business rules, roles, data dictionary, algorithms, APIs, error codes, unit tests, and current scope.
+- [Roomly interface on Figma](https://www.figma.com/design/c1n7osSBg7gyKUieVukdii/ROMLY---FIGMA?node-id=0-1&p=f&t=QZHKPN6s87f6cCoM-0).
 
-README này tóm tắt cách chạy và phạm vi hệ thống; bản đặc tả trình bày chi tiết từng quy tắc, ví dụ nghiệp vụ và kiểm thử đơn vị.
+This README summarizes how to run the system and what it currently supports. The software specification provides detailed rules, business examples, and unit test cases.
 
-## Chức năng chính
+## Main features
 
-| Vai trò | Chức năng |
+| Role | Features |
 | --- | --- |
-| CUSTOMER | Đăng ký, đăng nhập, tìm và xem phòng, tạo booking, xem lịch đặt của mình, xem phí hủy và hủy khi được phép. |
-| STAFF | Xem và xử lý booking; quản lý nhà cung cấp, phòng họp và các khoảng khóa phòng. |
-| ADMIN | Sử dụng các chức năng quản lý của STAFF. |
+| CUSTOMER | Register, log in, find and view rooms, create bookings, view their own booking history, preview cancellation fees, and cancel when permitted. |
+| STAFF | View and process bookings; manage providers, rooms, and room blocks. |
+| ADMIN | Access the same management features as STAFF. |
 
-Booking mới có trạng thái `PENDING` và đã giữ khung giờ. STAFF hoặc ADMIN có thể xác nhận thành `CONFIRMED`, từ chối thành `REJECTED` kèm lý do, hoặc hủy thành `CANCELLED` theo quy tắc. Khi xác nhận, backend kiểm tra lại trạng thái phòng và nhà cung cấp, sức chứa, giờ mở cửa và lịch khóa. Booking `REJECTED` hoặc `CANCELLED` không còn giữ chỗ. Mỗi booking gắn với một phòng; một khách hàng có thể có nhiều booking riêng.
+A new booking starts in `PENDING` status and reserves its time slot. STAFF or ADMIN can confirm it as `CONFIRMED`, reject it as `REJECTED` with a reason, or cancel it as `CANCELLED` according to the rules. Before confirmation, the backend checks the room and provider status, capacity, opening hours, and room blocks again. `REJECTED` and `CANCELLED` bookings no longer reserve a time slot. Each booking belongs to one room; a customer can have multiple bookings.
 
-Khách chọn giờ bắt đầu trong tương lai theo bước 15 phút và thời lượng từ 30 phút đến 12 giờ, là bội số của 15 phút. Booking phải nằm trong cùng một ngày theo giờ Việt Nam (`Asia/Ho_Chi_Minh`), trong giờ mở cửa, không vượt sức chứa và không giao với lịch khóa phòng. Khoảng giờ được hiểu là `[startAt, endAt)`: booking 09:00–10:00 và 10:00–11:00 không trùng nhau. Backend tính giá chung cho mọi phòng:
+Customers select a future start time in 15-minute increments. Booking duration must be between 30 minutes and 12 hours, in 15-minute increments. A booking must stay within one calendar day in Vietnam time (`Asia/Ho_Chi_Minh`), fall within opening hours, respect room capacity, and avoid room blocks. Time intervals use the half-open form `[startAt, endAt)`: a booking from 09:00–10:00 does not overlap one from 10:00–11:00. The backend applies the same duration-based prices to all rooms:
 
-| Thời lượng | Tổng tiền |
+| Duration | Total price |
 | --- | ---: |
-| 30 phút đến 2 giờ | 100.000 ₫ |
-| Trên 2 giờ đến 4 giờ | 250.000 ₫ |
-| Trên 4 giờ đến 12 giờ | 400.000 ₫ |
+| 30 minutes to 2 hours | 100,000 VND |
+| Over 2 hours to 4 hours | 250,000 VND |
+| Over 4 hours to 12 hours | 400,000 VND |
 
-Khách hủy `PENDING` trước giờ bắt đầu được miễn phí. Booking `CONFIRMED` được hủy miễn phí khi còn ít nhất 24 giờ; nếu còn dưới 24 giờ nhưng chưa bắt đầu, phí hủy bằng 50% tổng tiền. Khách không được hủy sau giờ bắt đầu. Hệ thống hiển thị phí dự kiến trước khi khách xác nhận hủy. Phí hiện được **ghi nhận**, chưa được thu hoặc hoàn qua cổng thanh toán.
+A customer can cancel a `PENDING` booking before it starts at no charge. A `CONFIRMED` booking can be cancelled at no charge at least 24 hours before it starts. If less than 24 hours remain but the booking has not started, the cancellation fee is 50% of the total price. Customers cannot cancel after the start time. The system shows the estimated fee before the customer confirms cancellation. The fee is currently **recorded**; it is not collected or refunded through a payment gateway.
 
-STAFF hoặc ADMIN có thể tạo `RoomBlock` để khóa phòng. Hệ thống từ chối block giao với booking `PENDING` hoặc `CONFIRMED`; nhân viên cần xử lý booking trước. Block không tự hủy lịch của khách. Khoảng khóa đã kết thúc hoàn toàn bị từ chối; khoảng đang diễn ra vẫn được phép để xử lý bảo trì khẩn cấp.
+STAFF or ADMIN can create a `RoomBlock` to make a room unavailable. The system rejects a block that overlaps a `PENDING` or `CONFIRMED` booking; staff must handle the booking first. Creating a block does not automatically cancel a customer's booking. A block entirely in the past is rejected, while an ongoing block is allowed for urgent maintenance.
 
-Booking trùng booking được PostgreSQL chặn bằng ràng buộc `booking_no_overlap`. Booking giao RoomBlock được backend kiểm tra trong transaction cùng khóa dòng `Room`; đây không phải ràng buộc chéo giữa hai bảng trong database. Các quy tắc và ví dụ chạy đồng thời được trình bày trong bản đặc tả.
+PostgreSQL prevents overlapping bookings through the `booking_no_overlap` constraint. The backend checks booking–RoomBlock conflicts within a transaction that locks the `Room` row; this is not a cross-table database constraint. The specification explains these rules and concurrent-request examples in detail.
 
-## Công nghệ và cấu trúc
+## Technology and project structure
 
-- Frontend: React, TypeScript, Vite; bản Docker được Nginx phục vụ.
-- Backend: NestJS, TypeORM; API và tài liệu Swagger.
-- Cơ sở dữ liệu: PostgreSQL, cập nhật schema bằng migration.
-- Xác thực: mật khẩu băm bằng bcrypt; JWT lưu trong cookie HttpOnly; đặt lại mật khẩu qua liên kết email dùng một lần. Logout và reset mật khẩu thu hồi mọi phiên cũ qua `User.tokenVersion`.
+- Frontend: React, TypeScript, and Vite; Nginx serves the Docker build.
+- Backend: NestJS and TypeORM; API and Swagger documentation.
+- Database: PostgreSQL, with schema changes managed through migrations.
+- Authentication: bcrypt password hashing; JWT in an HttpOnly cookie; single-use password-reset links sent by email. Logout and password reset revoke older sessions through `User.tokenVersion`.
 
 ```text
-backend/             API, nghiệp vụ, migration và script dữ liệu demo
-frontend/            Giao diện React
-docs/                Đặc tả phần mềm Word
-docker-compose.yml   PostgreSQL, migrate, seed, backend và frontend
-.env.example         Mẫu cấu hình Docker Compose
+backend/             API, business logic, migrations, and demo-data script
+frontend/            React interface
+docs/                Word software specification
+docker-compose.yml   PostgreSQL, migrate, seed, backend, and frontend services
+.env.example         Docker Compose configuration template
+docker-compose.production.yml  Production services without demo seed
+.env.production.example        Production environment template
 ```
 
-## Chạy bằng Docker Compose
+## Version 1: Local demo with Docker Compose
 
-Cần Docker Compose và hai cổng trống trên máy: `3000` cho API, `5173` cho giao diện.
+You need Docker Compose and two available host ports: `3000` for the API and `5173` for the interface.
 
-1. Từ thư mục gốc, sao chép file cấu hình và thay giá trị mẫu của `POSTGRES_PASSWORD`, `JWT_SECRET`:
+1. From the project root, copy the configuration template and replace the sample `POSTGRES_PASSWORD` and `JWT_SECRET` values:
 
    ```bash
    cp .env.example .env
    openssl rand -hex 32
    ```
 
-   Dùng chuỗi vừa tạo cho `JWT_SECRET`. Giữ `.env` trên máy, không commit lên Git. `FRONTEND_URL` và `CORS_ORIGINS` mặc định là `http://localhost:5173`; `VITE_API_URL` mặc định là `http://localhost:3000`. Khi đổi `VITE_API_URL` cần build lại frontend vì giá trị này được nhúng lúc build.
+   Use the generated string as `JWT_SECRET`. Keep `.env` on your machine; do not commit it. `FRONTEND_URL` and `CORS_ORIGINS` default to `http://localhost:5173`, while `VITE_API_URL` defaults to `http://localhost:3000`. Changing `VITE_API_URL` requires rebuilding the frontend because its value is embedded at build time.
 
-2. Kiểm tra cấu hình, build và chạy:
+2. Check the configuration, build, and start the services:
 
    ```bash
    docker compose config --quiet
@@ -69,25 +71,25 @@ Cần Docker Compose và hai cổng trống trên máy: `3000` cho API, `5173` c
    docker compose ps -a
    ```
 
-   `db`, `backend`, `frontend` cần chạy. `migrate` và `seed` chạy một lần, đều cần kết thúc với mã `0`. Mở giao diện tại <http://localhost:5173> và tài liệu API tại <http://localhost:3000/docs>.
+   `db`, `backend`, and `frontend` should be running. `migrate` and `seed` are one-time services; both should exit with code `0`. Open the interface at <http://localhost:5173> and the API documentation at <http://localhost:3000/docs>.
 
-3. Xem log khi cần:
+3. View backend logs when needed:
 
    ```bash
    docker compose logs -f backend
    ```
 
-Docker Compose hiện dành cho **demo trên localhost**: backend chạy `NODE_ENV=development`. Không dùng nguyên cấu hình này để triển khai công khai.
+The current Docker Compose configuration is intended for a **localhost demo**: the backend runs with `NODE_ENV=development`. Do not deploy this configuration publicly without adapting it.
 
-### Tài khoản STAFF để thử giao diện quản lý
+### STAFF account for testing the management interface
 
-Tài khoản đăng ký trên web mặc định có role `CUSTOMER`. Sau khi đăng ký một tài khoản thử nghiệm, có thể đổi role trong database Docker:
+Accounts registered through the website have the `CUSTOMER` role by default. After registering a test account, you can change its role in the Docker database:
 
 ```bash
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-Trong `psql`, thay email ví dụ bằng tài khoản vừa đăng ký:
+Inside `psql`, replace the example email with the account you registered:
 
 ```sql
 UPDATE "User"
@@ -96,42 +98,129 @@ WHERE email = 'staff@example.com'
 RETURNING email, role;
 ```
 
-Gõ `\q` để thoát, rồi đăng xuất và đăng nhập lại. Bản demo hiện chưa có màn hình đổi role.
+Enter `\q` to exit, then log out and log back in. The demo does not currently provide a role-management screen.
 
-### Dữ liệu demo
+### Demo data
 
-Khi `docker compose up --build -d`, service `seed` tự chạy sau migration và trước backend. Nó thêm 4 Provider, 20 phòng (19 hoạt động) và 2 RoomBlock dùng chung. Vì vậy người mới đăng ký hoặc đăng nhập đều thấy cùng danh sách phòng; **không cần tạo CUSTOMER trước và không seed lại mỗi lần đăng nhập**. Script không tạo tài khoản, không đổi role và từ chối chạy khi `NODE_ENV=production`.
+When you run `docker compose up --build -d`, the `seed` service runs automatically after migration and before the backend. It adds 4 providers, 20 rooms (19 active), and 2 shared RoomBlocks. New and existing users therefore see the same room list; **you do not need to create a CUSTOMER first or reseed on every login**. The script does not create accounts or change roles, and it refuses to run when `NODE_ENV=production`.
 
-Có thể kiểm tra hoặc chạy lại thủ công; các bản ghi mẫu có ID cố định nên lần chạy lại không thêm bản trùng:
+You can check or rerun it manually. Demo records have fixed IDs, so rerunning the script does not create duplicates:
 
 ```bash
 docker compose exec backend node scripts/seed-demo.mjs --check
 docker compose exec backend node scripts/seed-demo.mjs --apply
 ```
 
-`--check` kiểm tra trong transaction rồi rollback. Mặc định script **không tạo booking cho người dùng**. Nếu cần 6 booking mẫu để thử màn hình lịch đặt, hãy đăng ký một tài khoản CUSTOMER và chạy riêng, thay email ví dụ bằng tài khoản đó:
+`--check` validates changes inside a transaction and then rolls them back. By default, the script **does not create user bookings**. If you need six sample bookings to test the booking-history screen, register a CUSTOMER account and run the following command separately, replacing the example email:
 
 ```bash
 docker compose exec backend node scripts/seed-demo.mjs --apply --customer-email=customer@example.com
 ```
 
-Booking mẫu chỉ được gắn với tài khoản được chọn lần đầu; script không tự gắn booking vào mọi tài khoản mới. STAFF/ADMIN vẫn được nâng quyền thủ công theo hướng dẫn trên.
+Sample bookings are assigned only to the selected account on the first run; the script does not attach bookings to every new account. STAFF/ADMIN roles are still assigned manually as described above.
 
-### Quên mật khẩu qua email
+### Password reset by email
 
-Để gửi liên kết thật từ Docker, cấu hình `SMTP_URL` và `MAIL_FROM` trong `.env` ở **thư mục gốc**, sau đó tạo lại backend container:
+To send real reset links from Docker, configure `SMTP_URL` and `MAIL_FROM` in the **root** `.env` file, then recreate the backend container:
 
 ```bash
 docker compose up -d --no-deps --force-recreate backend
 ```
 
-Với Gmail, dùng App Password thay cho mật khẩu đăng nhập Gmail. Không đưa App Password vào Git. Liên kết đặt lại mật khẩu có hiệu lực 15 phút và chỉ sử dụng một lần. Trang bắt đầu tại <http://localhost:5173/forgot-password>. Liên kết chứa `localhost` chỉ mở được trên chính máy chạy ứng dụng; khi triển khai công khai phải đặt `FRONTEND_URL` thành URL thật.
+For Gmail, use an App Password instead of your normal Gmail password. Never commit the App Password. A password-reset link is valid for 15 minutes and can be used only once. Start at <http://localhost:5173/forgot-password>. A link containing `localhost` works only on the machine running the application; for a public deployment, set `FRONTEND_URL` to the real URL.
 
-Nếu chạy backend trực tiếp ngoài Docker trong môi trường phát triển mà không cấu hình SMTP, email thử nghiệm được ghi ở `backend/var/mail/`. Thư mục này chứa token đặt lại mật khẩu và đã được Git bỏ qua. Script `backend/scripts/configure-gmail.py` sửa `backend/.env`, **không sửa `.env` gốc mà Docker Compose đọc**.
+When running the backend directly outside Docker in development without SMTP, test emails are written to `backend/var/mail/`. This directory contains password-reset tokens and is ignored by Git. The `backend/scripts/configure-gmail.py` script edits `backend/.env`; it **does not edit the root `.env` read by Docker Compose**.
 
-## Kiểm thử và dừng ứng dụng
+## Version 2: Production deployment on one server
 
-Phiên bản Node.js đã dùng để build và chạy test: `26.13.0`.
+Use [docker-compose.production.yml](docker-compose.production.yml) for this version. It runs PostgreSQL, migrations, the backend, and the frontend with `NODE_ENV=production`. It **does not run the demo seed** or create accounts. PostgreSQL has no published host port; the backend and frontend bind only to `127.0.0.1` on the server. A separate HTTPS reverse proxy must expose the application. This is a single-server deployment example, not a managed high-availability setup.
+
+Before exposing it to users, address the security and operations gaps listed under [Known limitations and future work](#known-limitations-and-future-work), particularly proxy-aware login rate limiting, CSRF protection, backups, and monitoring. The sample reverse proxy below blocks public Swagger access; the backend itself still enables `/docs`, so keep port `3000` private.
+
+### 1. Prepare the server and domains
+
+Install Docker Engine with the Compose plugin and an HTTPS reverse proxy such as [Caddy](https://caddyserver.com/docs/install). Point the DNS records for `roomly.example.com` and `api.roomly.example.com` to the server. Allow inbound ports `80` and `443` for HTTPS certificate issuance and web traffic. Do not publish `3000`, `5173`, or `5432` externally. Replace the example domains below with your own. If another service already uses host ports `3000` or `5173`, change the *host-side* loopback ports in `docker-compose.production.yml` and the proxy upstreams together.
+
+### 2. Configure production secrets and URLs
+
+On the server, clone the repository and create an ignored environment file:
+
+```bash
+git clone https://github.com/SBCB-HA/booking-books.git
+cd booking-books
+cp .env.production.example .env.production
+chmod 600 .env.production
+openssl rand -hex 32
+```
+
+Edit `.env.production`. Use a unique, URL-safe random value for `POSTGRES_PASSWORD` because Compose inserts it into `DATABASE_URL`; use a different long random value for `JWT_SECRET`. Set `FRONTEND_URL` and `CORS_ORIGINS` to the exact public frontend origin, and `VITE_API_URL` to the public HTTPS API origin. Configure a real `SMTP_URL` and `MAIL_FROM`; production backend startup requires them. URL-encode special characters in SMTP credentials. Never commit `.env.production`, passwords, or reset links. `VITE_API_URL` is public client configuration and is embedded in the frontend build; changing it requires rebuilding the frontend. See [Vite's environment-variable documentation](https://vite.dev/guide/env-and-mode).
+
+### 3. Set up HTTPS routing
+
+For a host-installed Caddy, this example routes the public domains to the loopback ports above and prevents public access to Swagger. Replace the domains, save it as your Caddy configuration, and validate/reload Caddy using the instructions for your installation:
+
+```caddyfile
+roomly.example.com {
+    reverse_proxy 127.0.0.1:5173
+}
+
+api.roomly.example.com {
+    @docs path /docs /docs/* /docs-json /docs-json/*
+    route {
+        respond @docs 404
+        reverse_proxy 127.0.0.1:3000
+    }
+}
+```
+
+Caddy can obtain and renew HTTPS certificates when the DNS records point to this server and ports `80`/`443` are reachable; see [Caddy's HTTPS requirements](https://caddyserver.com/docs/automatic-https). Both public origins must use HTTPS so the production `Secure` login cookie is sent correctly. With separate subdomains under the same site, the application's `SameSite=Lax` cookie can accompany requests to the API.
+
+### 4. Build, migrate, and start
+
+Run these commands from the repository root. A separate Compose project name keeps its database volume distinct from a local demo stack:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod config --quiet
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod up --build -d
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod ps -a
+```
+
+`db`, `backend`, and `frontend` should be running; `migrate` should exit with code `0`. Open the public frontend domain and register the first authorized account. It starts as `CUSTOMER`. To grant that account `STAFF`, open PostgreSQL and replace the example email with the registered address:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod \
+  exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+```sql
+UPDATE "User" SET role = 'STAFF' WHERE email = 'staff@example.com' RETURNING email, role;
+```
+
+Enter `\q`, then log out and log back in. Create providers and rooms through the STAFF interface, and test login, booking, and password reset. New production databases have no providers or rooms because the demo seed is intentionally absent. Do not seed demo data into a real production database.
+
+### 5. Back up and update
+
+Back up the PostgreSQL database before updates. Keep the dump outside the repository and protect it as sensitive data:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod exec -T db \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > roomly-backup.dump
+```
+
+After verifying the backup, pull the release and start the updated images:
+
+```bash
+git pull --ff-only origin main
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod up --build -d
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod ps -a
+docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod logs --tail=100 backend
+```
+
+Migrations run before a newly started backend. For schema changes on a live service, plan a maintenance window or use backward-compatible migrations. Test backup restoration separately before relying on the backup procedure. To stop this stack without deleting its database volume, run `docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod down`; **do not add `-v`** unless you intend to delete production data.
+
+## Testing and stopping the application
+
+The Node.js version used to build and test the project is `26.13.0`.
 
 ```bash
 cd backend
@@ -147,34 +236,34 @@ npm run lint
 npm run build
 ```
 
-Luồng thử thủ công: CUSTOMER tạo booking `PENDING` → STAFF xác nhận → CUSTOMER thấy `CONFIRMED`. Có thể thử thêm khóa phòng, chính sách hủy, đặt lại mật khẩu và kiểm tra JWT cũ bị từ chối sau logout.
+A basic manual flow is: CUSTOMER creates a `PENDING` booking → STAFF confirms it → CUSTOMER sees `CONFIRMED`. You can also test room blocks, cancellation rules, password reset, and rejection of an old JWT after logout.
 
-Unit test backend dùng Jest, nằm trong các file `backend/src/**/*.spec.ts`; chạy `npm test` từ `backend/` để kiểm tra xác thực, phân quyền, Provider, Room, Booking, RoomBlock và các mã lỗi. Các test này dùng mock cho phụ thuộc phù hợp và không cần database đang chạy. Bản đặc tả có mục riêng về nhóm test, đầu vào và kết quả mong đợi.
+Backend unit tests use Jest and are located in `backend/src/**/*.spec.ts`. Run `npm test` from `backend/` to check authentication, authorization, providers, rooms, bookings, room blocks, and error codes. These tests mock dependencies where appropriate and do not require a running database. The specification has a separate section describing test groups, inputs, and expected results.
 
-`npm run test:e2e` là kiểm thử HTTP riêng, không tính là unit test. Các test tích hợp PostgreSQL cho xác nhận booking và RoomBlock dùng database `*_test` riêng; xem [hướng dẫn kiểm thử tích hợp](backend/test/README.md). Không chạy chúng trên database chứa dữ liệu demo.
+`npm run test:e2e` runs separate HTTP tests; these are not unit tests. PostgreSQL integration tests for booking confirmation and RoomBlocks use a separate `*_test` database; see the [integration testing guide](backend/test/README.md). Do not run them against a database containing demo data.
 
 ```bash
 docker compose down
 ```
 
-Lệnh trên giữ dữ liệu PostgreSQL trong Docker volume. Chỉ dùng `docker compose down -v` khi **muốn xóa toàn bộ database Docker**.
+This command keeps PostgreSQL data in its Docker volume. Use `docker compose down -v` only when you **intend to delete the entire Docker database**.
 
-## Hạn chế và hướng phát triển
+## Known limitations and future work
 
-Các mục sau là giới hạn hiện tại hoặc hướng phát triển, chưa phải tính năng đã hoàn thành:
+The following items describe current limitations or possible future work, not completed features:
 
-1. **Booking `PENDING` chưa tự hết hạn và chưa giới hạn số lịch chờ của mỗi khách.** Lịch chờ giữ phòng cho đến khi được xử lý hoặc hủy. Có thể đặt thời hạn chờ, giới hạn số lịch chờ và dùng tác vụ định kỳ để giải phóng lịch quá hạn; khi chạy nhiều backend cần phối hợp khóa để tránh xử lý trùng.
-2. **STAFF là đội vận hành chung.** Mọi STAFF có thể xử lý booking của mọi Provider. Nếu cần phân quyền theo nhà cung cấp, bổ sung quan hệ STAFF–Provider và kiểm tra quyền ở cả danh sách lẫn từng thao tác.
-3. **Chưa có refresh token hoặc thu hồi riêng từng thiết bị.** Access token hết hạn sau 30 phút. Logout hiện tăng `User.tokenVersion` và thu hồi *tất cả* JWT cũ của tài khoản ở request được bảo vệ tiếp theo, kể cả token chưa hết hạn. Muốn giữ phiên lâu hơn hoặc logout một thiết bị cần quản lý phiên và refresh token riêng.
-4. **Chưa sửa giờ hoặc số khách của booking đã tạo.** Nếu bổ sung, cần kiểm tra lại sức chứa, giờ mở cửa, RoomBlock và ràng buộc chống đặt trùng trong cùng transaction.
-5. **Chưa gửi thông báo khi booking được xác nhận hoặc từ chối.** Có thể gửi email sau khi transaction xử lý booking hoàn tất.
-6. **Chưa tích hợp thanh toán.** Tổng tiền và phí hủy đã được tính, hiển thị và lưu nhưng chưa được thu hoặc hoàn. Cần quản lý giao dịch và xác nhận kết quả qua webhook của cổng thanh toán.
-7. **Tạo STAFF/ADMIN vẫn là thao tác thủ công.** Bản demo hướng dẫn đổi role bằng SQL; seed phòng dùng chung chạy tự động, còn booking mẫu chỉ được tạo thủ công cho CUSTOMER được chọn. Có thể bổ sung công cụ quản trị hoặc seed tài khoản mẫu cho môi trường thử nghiệm.
-8. **Cột `Room.pricePerHour` vẫn còn trong database để tương thích migration cũ.** API không nhận/trả cột này và giá booking tính theo thời lượng chung. Có thể xóa cột bằng migration sau khi chốt chính sách giá.
+1. **`PENDING` bookings do not expire automatically, and customers have no limit on pending bookings.** A pending booking reserves a room until it is processed or cancelled. A future version could add an expiry time, a per-customer limit, and a scheduled job to release expired reservations. Multiple backend instances would need coordinated locking to avoid duplicate processing.
+2. **STAFF is a shared operations team.** Any STAFF member can process bookings from any provider. Provider-specific permissions would require a STAFF–Provider relationship and authorization checks on both lists and individual actions.
+3. **There is no refresh token or per-device revocation.** Access tokens expire after 30 minutes. Logout currently increments `User.tokenVersion`, revoking *all* older JWTs for that account on their next protected request, even if the tokens have not expired. Longer-lived sessions or logging out only one device would require separate session management and refresh tokens.
+4. **Existing bookings cannot be edited to change their time or guest count.** Adding this feature would require rechecking capacity, opening hours, RoomBlocks, and the no-overlap constraint within the same transaction.
+5. **Customers are not notified when a booking is confirmed or rejected.** Email notifications could be sent after the booking transaction completes.
+6. **Online payment is not integrated.** The total price and cancellation fee are calculated, displayed, and stored, but no payment or refund is processed. Payment integration would require transaction management and confirmation through a payment provider's webhook.
+7. **Creating STAFF/ADMIN accounts is still a manual task.** The demo explains how to change a role with SQL. Shared room data is seeded automatically, while sample bookings are created manually for a selected CUSTOMER. An administration tool or test-account seeder could be added later.
+8. **`Room.pricePerHour` remains in the database for compatibility with older migrations.** The API neither accepts nor returns this column, and booking prices follow shared duration-based tiers. The column can be removed in a future migration once the pricing policy is finalized.
 
-Trước khi triển khai công khai hoặc chạy nhiều bản backend, cần xử lý thêm:
+Before public deployment or running multiple backend instances, the following also need attention:
 
-- **Giới hạn đăng nhập sau reverse proxy:** hiện chưa cấu hình `trust proxy`; bộ đếm giới hạn đăng nhập lưu trong bộ nhớ từng tiến trình. Cấu hình đúng proxy tin cậy và dùng kho lưu trữ chung nếu chạy nhiều backend.
-- **Swagger và bảo vệ request:** `/docs` hiện luôn được bật, kể cả khi `NODE_ENV=production`. Các request ghi dữ liệu chưa kiểm tra `Origin` hoặc dùng CSRF token riêng; cookie đang dựa vào `SameSite=Lax`.
-- **Email đặt lại mật khẩu:** request hiện chờ gửi email xong mới phản hồi; token hết hạn chưa có tác vụ dọn định kỳ. Có thể dùng hàng đợi gửi mail và dọn token cũ.
-- **Kiểm thử và vận hành:** backend đã có unit test và test tích hợp PostgreSQL, nhưng frontend chưa có test tự động; chưa có GitHub Actions, endpoint health check và log có mã request.
+- **Login rate limiting behind a reverse proxy:** `trust proxy` is not currently configured, and rate-limit counters are stored in each process's memory. Configure trusted proxies correctly and use shared storage when running multiple backend instances.
+- **Swagger and request protection:** `/docs` is currently enabled even when `NODE_ENV=production`. State-changing requests do not check the `Origin` header or use a separate CSRF token; the cookie currently relies on `SameSite=Lax`.
+- **Password-reset email:** the request currently waits for email delivery before responding, and no scheduled job removes expired tokens. A mail queue and token-cleanup job could address these points.
+- **Testing and operations:** the backend has unit and PostgreSQL integration tests, but the frontend has no automated tests. GitHub Actions, a health-check endpoint, and request-ID-based logging are not yet in place.
