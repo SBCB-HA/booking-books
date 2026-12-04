@@ -6,6 +6,7 @@ Roomly is a web application that lets customers find meeting rooms, check availa
 
 - [Roomly software specification (Word)](docs/roomly-dac-ta-phan-mem.docx): business rules, roles, data dictionary, algorithms, APIs, error codes, unit tests, and current scope.
 - [Roomly interface on Figma](https://www.figma.com/design/c1n7osSBg7gyKUieVukdii/ROMLY---FIGMA?node-id=0-1&p=f&t=QZHKPN6s87f6cCoM-0).
+- [Production website](https://roomly-ten-mu.vercel.app).
 
 This README summarizes how to run the system and what it currently supports. The software specification provides detailed rules, business examples, and unit test cases.
 
@@ -81,7 +82,7 @@ You need Docker Compose and two available host ports: `3000` for the API and `51
 
 The current Docker Compose configuration is intended for a **localhost demo**: the backend runs with `NODE_ENV=development`. Do not deploy this configuration publicly without adapting it.
 
-### STAFF account for testing the management interface
+### STAFF or ADMIN account for testing the management interface
 
 Accounts registered through the website have the `CUSTOMER` role by default. After registering a test account, you can change its role in the Docker database:
 
@@ -98,7 +99,7 @@ WHERE email = 'staff@example.com'
 RETURNING email, role;
 ```
 
-Enter `\q` to exit, then log out and log back in. The demo does not currently provide a role-management screen.
+To grant ADMIN instead, use `SET role = 'ADMIN'` for the registered account. Enter `\q` to exit, then log out and log back in. Both roles use the management interface at <http://localhost:5173/staff>; there is no separate `/admin` page. The demo does not currently provide a role-management screen.
 
 ### Demo data
 
@@ -121,19 +122,19 @@ Sample bookings are assigned only to the selected account on the first run; the 
 
 ### Password reset by email
 
-To send real reset links from Docker, configure `SMTP_URL` and `MAIL_FROM` in the **root** `.env` file, then recreate the backend container:
+The local Compose file runs the backend with `NODE_ENV=development`. To send real reset links locally, configure `SMTP_URL` and `MAIL_FROM` in the **root** `.env` file, then recreate the backend container:
 
 ```bash
 docker compose up -d --no-deps --force-recreate backend
 ```
 
-For Gmail, use an App Password instead of your normal Gmail password. Never commit the App Password. A password-reset link is valid for 15 minutes and can be used only once. Start at <http://localhost:5173/forgot-password>. A link containing `localhost` works only on the machine running the application; for a public deployment, set `FRONTEND_URL` to the real URL.
+The committed code uses Gmail API only when `NODE_ENV=production`; setting `GMAIL_*` in the local `.env` alone does not enable it. For Gmail SMTP in development, use an App Password, not your normal Gmail password. Never commit credentials or reset links. A password-reset link is valid for 15 minutes and can be used only once. Start at <http://localhost:5173/forgot-password>. A link containing `localhost` works only on the machine running the application; for a public deployment, set `FRONTEND_URL` to the real URL.
 
-When running the backend directly outside Docker in development without SMTP, test emails are written to `backend/var/mail/`. This directory contains password-reset tokens and is ignored by Git. The `backend/scripts/configure-gmail.py` script edits `backend/.env`; it **does not edit the root `.env` read by Docker Compose**.
+When running the backend directly outside Docker without SMTP, test emails are written to `backend/var/mail/`; this directory contains password-reset tokens and is ignored by Git. The `backend/scripts/configure-gmail.py` script configures SMTP in `backend/.env`; it does not edit the root `.env` read by Docker Compose.
 
 ## Version 2: Production deployment on one server
 
-Use [docker-compose.production.yml](docker-compose.production.yml) for this version. It runs PostgreSQL, migrations, the backend, and the frontend with `NODE_ENV=production`. It **does not run the demo seed** or create accounts. PostgreSQL has no published host port; the backend and frontend bind only to `127.0.0.1` on the server. A separate HTTPS reverse proxy must expose the application. This is a single-server deployment example, not a managed high-availability setup.
+Use [docker-compose.production.yml](docker-compose.production.yml) for this version **after updating its mail environment entries as described below**. It runs PostgreSQL, migrations, the backend, and the frontend with `NODE_ENV=production`. It **does not run the demo seed** or create accounts. PostgreSQL has no published host port; the backend and frontend bind only to `127.0.0.1` on the server. A separate HTTPS reverse proxy must expose the application. This is a single-server deployment example, not a managed high-availability setup.
 
 Before exposing it to users, address the security and operations gaps listed under [Known limitations and future work](#known-limitations-and-future-work), particularly proxy-aware login rate limiting, CSRF protection, backups, and monitoring. The sample reverse proxy below blocks public Swagger access; the backend itself still enables `/docs`, so keep port `3000` private.
 
@@ -153,7 +154,18 @@ chmod 600 .env.production
 openssl rand -hex 32
 ```
 
-Edit `.env.production`. Use a unique, URL-safe random value for `POSTGRES_PASSWORD` because Compose inserts it into `DATABASE_URL`; use a different long random value for `JWT_SECRET`. Set `FRONTEND_URL` and `CORS_ORIGINS` to the exact public frontend origin, and `VITE_API_URL` to the public HTTPS API origin. Configure a real `SMTP_URL` and `MAIL_FROM`; production backend startup requires them. URL-encode special characters in SMTP credentials. Never commit `.env.production`, passwords, or reset links. `VITE_API_URL` is public client configuration and is embedded in the frontend build; changing it requires rebuilding the frontend. See [Vite's environment-variable documentation](https://vite.dev/guide/env-and-mode).
+Edit `.env.production`. Use a unique, URL-safe random value for `POSTGRES_PASSWORD` because Compose inserts it into `DATABASE_URL`; use a different long random value for `JWT_SECRET`. Set `FRONTEND_URL` and `CORS_ORIGINS` to the exact public frontend origin, and `VITE_API_URL` to the public HTTPS API origin. Enable the Gmail API in your Google Cloud project, obtain an OAuth refresh token with offline access and the `gmail.send` scope for the sender account, and set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `GMAIL_USER`. The production backend requires these credentials and `FRONTEND_URL`. A refresh token from an external OAuth app in Google's **Testing** state can expire after seven days, so confirm the app's publishing state before relying on email delivery. Never commit `.env.production`, OAuth credentials, or reset links. `VITE_API_URL` is public client configuration and is embedded in the frontend build; changing it requires rebuilding the frontend. See [Google's Gmail API setup](https://developers.google.com/workspace/gmail/api/quickstart/nodejs), [OAuth refresh-token expiration](https://developers.google.com/identity/protocols/oauth2), and [Vite's environment-variable documentation](https://vite.dev/guide/env-and-mode).
+
+**Configuration gap in the current commit:** `docker-compose.production.yml` and `.env.production.example` still contain the old `SMTP_URL`/`MAIL_FROM` entries, while the backend now sends through Gmail API in production. Before running the production commands below, replace the two `backend.environment` entries in `docker-compose.production.yml` with:
+
+```yaml
+GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:?Set GMAIL_CLIENT_ID}
+GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:?Set GMAIL_CLIENT_SECRET}
+GMAIL_REFRESH_TOKEN: ${GMAIL_REFRESH_TOKEN:?Set GMAIL_REFRESH_TOKEN}
+GMAIL_USER: ${GMAIL_USER:?Set GMAIL_USER}
+```
+
+Replace `SMTP_URL` and `MAIL_FROM` in `.env.production` with those four variables as well. Until this configuration is committed, the production Compose example is **not ready to start unchanged**. The Gmail API uses OAuth credentials and the `gmail.send` scope, not a Gmail App Password. See [Gmail API send authorization](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send) and [offline OAuth access](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 ### 3. Set up HTTPS routing
 
@@ -185,7 +197,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml -p ro
 docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod ps -a
 ```
 
-`db`, `backend`, and `frontend` should be running; `migrate` should exit with code `0`. Open the public frontend domain and register the first authorized account. It starts as `CUSTOMER`. To grant that account `STAFF`, open PostgreSQL and replace the example email with the registered address:
+`db`, `backend`, and `frontend` should be running; `migrate` should exit with code `0`. Open the public frontend domain and register the first authorized account. It starts as `CUSTOMER`. To grant that account `ADMIN`, open PostgreSQL **on the production server** and replace the example email with the registered address:
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.production.yml -p roomly-prod \
@@ -193,10 +205,10 @@ docker compose --env-file .env.production -f docker-compose.production.yml -p ro
 ```
 
 ```sql
-UPDATE "User" SET role = 'STAFF' WHERE email = 'staff@example.com' RETURNING email, role;
+UPDATE "User" SET role = 'ADMIN' WHERE email = 'admin@example.com' RETURNING email, role;
 ```
 
-Enter `\q`, then log out and log back in. Create providers and rooms through the STAFF interface, and test login, booking, and password reset. New production databases have no providers or rooms because the demo seed is intentionally absent. Do not seed demo data into a real production database.
+If the query returns `(0 rows)`, register that email on the production website first. Enter `\q`, then log out and log back in. Open `https://your-frontend-domain/staff`; ADMIN and STAFF use the same management interface, and there is no separate `/admin` route. To grant a second account STAFF access, run the same query with `role = 'STAFF'` and that account's email. This SQL changes only the production database, not your local Docker database. Create providers and rooms through the management interface, and test login, booking, and password reset. New production databases have no providers or rooms because the demo seed is intentionally absent. Do not seed demo data into a real production database.
 
 ### 5. Back up and update
 
