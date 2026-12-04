@@ -13,7 +13,7 @@ import { PasswordResetToken } from './entities/password-reset-token.entity.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles/roles.guard.js';
-
+import { GmailService } from './gmail.service.js';
 @Module({
   imports: [
     ThrottlerModule.forRoot({
@@ -28,15 +28,27 @@ import { RolesGuard } from './guards/roles/roles.guard.js';
         const smtpUrl = config.get<string>('SMTP_URL');
         const from = config.get<string>('MAIL_FROM');
         const frontendUrl = config.get<string>('FRONTEND_URL');
-        if (config.get<string>('NODE_ENV') === 'production' && (!smtpUrl || !from || !frontendUrl)) {
-          throw new Error('Production cần SMTP_URL, MAIL_FROM và FRONTEND_URL để đặt lại mật khẩu');
+        const gmailConfigured = [
+          'GMAIL_CLIENT_ID',
+          'GMAIL_CLIENT_SECRET',
+          'GMAIL_REFRESH_TOKEN',
+          'GMAIL_USER',
+        ].every((key) => Boolean(config.get<string>(key)));
+
+        if (
+          config.get<string>('NODE_ENV') === 'production' &&
+          (!gmailConfigured || !frontendUrl)
+        ) {
+          throw new Error(
+            'Production cần Gmail API credentials và FRONTEND_URL',
+          );
         }
         return {
           transport: smtpUrl
             ? new SmtpTransport({ url: smtpUrl })
             : new FileMailTransport({
-                directory: fileURLToPath(new URL('../../var/mail/', import.meta.url)),
-              }),
+              directory: fileURLToPath(new URL('../../var/mail/', import.meta.url)),
+            }),
           from: from || 'Roomly <no-reply@roomly.local>',
           retry: false,
         };
@@ -56,7 +68,7 @@ import { RolesGuard } from './guards/roles/roles.guard.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, PasswordResetService, JwtAuthGuard, RolesGuard],
-exports: [JwtModule, TypeOrmModule, JwtAuthGuard, RolesGuard],
+  providers: [AuthService, PasswordResetService, JwtAuthGuard, RolesGuard, GmailService],
+  exports: [JwtModule, TypeOrmModule, JwtAuthGuard, RolesGuard],
 })
-export class AuthModule {}
+export class AuthModule { }

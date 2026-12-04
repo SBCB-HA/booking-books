@@ -14,7 +14,7 @@ import { User } from '../users/entities/user.entity.js';
 import { PasswordResetToken } from './entities/password-reset-token.entity.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
-
+import { GmailService } from './gmail.service.js';
 const RESET_TTL_MS = 15 * 60 * 1000;
 const SALT_ROUNDS = 12;
 const INVALID_LINK = 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn';
@@ -33,7 +33,8 @@ export class PasswordResetService {
     private readonly dataSource: DataSource,
     private readonly mailer: Mailer,
     private readonly config: ConfigService,
-  ) {}
+    private readonly gmailService: GmailService,
+  ) { }
 
   async requestReset(dto: ForgotPasswordDto) {
     const user = await this.users.findOne({
@@ -59,14 +60,20 @@ export class PasswordResetService {
     link.hash = 'token=' + rawToken;
 
     try {
-      await this.mailer.send({
+      const mailOptions = {
         to: user.email,
         subject: 'Đặt lại mật khẩu Roomly',
         text:
           'Bạn đã yêu cầu đặt lại mật khẩu Roomly. Mở liên kết sau trong 15 phút:\n' +
           link.toString() +
           '\n\nNếu bạn không yêu cầu, hãy bỏ qua email này.',
-      });
+      };
+
+      if (this.config.get<string>('NODE_ENV') === 'production') {
+        await this.gmailService.send(mailOptions);
+      } else {
+        await this.mailer.send(mailOptions);
+      }
     } catch (error) {
       await this.tokens.delete({ id: reset.id });
       this.logger.error(
