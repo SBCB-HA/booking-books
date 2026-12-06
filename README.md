@@ -10,6 +10,8 @@ Roomly is a web application that lets customers find meeting rooms, check availa
 
 This README summarizes how to run the system and what it currently supports. The software specification provides detailed rules, business examples, and unit test cases.
 
+**Current public demo:** the frontend is hosted on Vercel at <https://roomly-ten-mu.vercel.app>. The rewrite in [`frontend/vercel.json`](frontend/vercel.json) forwards `/api` requests to the backend on Render. This is separate from the single-server Docker Compose production example below; that example does not describe how the current public demo is hosted.
+
 ## Main features
 
 | Role | Features |
@@ -134,7 +136,7 @@ When running the backend directly outside Docker without SMTP, test emails are w
 
 ## Version 2: Production deployment on one server
 
-Use [docker-compose.production.yml](docker-compose.production.yml) for this version **after updating its mail environment entries as described below**. It runs PostgreSQL, migrations, the backend, and the frontend with `NODE_ENV=production`. It **does not run the demo seed** or create accounts. PostgreSQL has no published host port; the backend and frontend bind only to `127.0.0.1` on the server. A separate HTTPS reverse proxy must expose the application. This is a single-server deployment example, not a managed high-availability setup.
+For an alternative single-server deployment, use [docker-compose.production.yml](docker-compose.production.yml) **after updating its mail environment entries as described below**. It runs PostgreSQL, migrations, the backend, and the frontend with `NODE_ENV=production`. It **does not run the demo seed** or create accounts. PostgreSQL has no published host port; the backend and frontend bind only to `127.0.0.1` on the server. A separate HTTPS reverse proxy must expose the application. This is a single-server deployment example, not a managed high-availability setup.
 
 Before exposing it to users, address the security and operations gaps listed under [Known limitations and future work](#known-limitations-and-future-work), particularly proxy-aware login rate limiting, CSRF protection, backups, and monitoring. The sample reverse proxy below blocks public Swagger access; the backend itself still enables `/docs`, so keep port `3000` private.
 
@@ -238,7 +240,6 @@ The Node.js version used to build and test the project is `26.13.0`.
 cd backend
 npm ci
 npm test
-npm run test:e2e
 npm run lint
 npm run build
 
@@ -252,7 +253,14 @@ A basic manual flow is: CUSTOMER creates a `PENDING` booking → STAFF confirms 
 
 Backend unit tests use Jest and are located in `backend/src/**/*.spec.ts`. Run `npm test` from `backend/` to check authentication, authorization, providers, rooms, bookings, room blocks, and error codes. These tests mock dependencies where appropriate and do not require a running database. The specification has a separate section describing test groups, inputs, and expected results.
 
-`npm run test:e2e` runs separate HTTP tests; these are not unit tests. PostgreSQL integration tests for booking confirmation and RoomBlocks use a separate `*_test` database; see the [integration testing guide](backend/test/README.md). Do not run them against a database containing demo data.
+`npm run test:e2e` currently runs only a basic HTTP `GET /` smoke test, not a complete booking-flow test. It imports the backend application and therefore needs a reachable PostgreSQL instance plus `DATABASE_URL` and `JWT_SECRET` in `backend/.env`. Run it separately after setting those prerequisites:
+
+```bash
+cd backend
+npm run test:e2e
+```
+
+PostgreSQL integration tests for booking confirmation and RoomBlocks are separate from both unit tests and the smoke test. They require a dedicated database whose name ends in `_test`; see the [integration testing guide](backend/test/README.md). Do not run them against a database containing demo data. Their commands are `npm run test:booking:integration` and `npm run test:room-block:integration`.
 
 ```bash
 docker compose down
