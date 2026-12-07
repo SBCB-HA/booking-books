@@ -15,6 +15,15 @@ import { UpdateRoomDTO } from './dto/update-room.dto.js';
 import { QueryRoomDTO } from './dto/query-room.dto.js';
 import { SearchRoomDTO } from './dto/search-room.dto.js';
 import { distanceKm } from './distance.js';
+
+// Map markers need finite numbers; a half-set or non-numeric pair is treated as "no location".
+function providerLocation(provider: Pick<Provider, 'latitude' | 'longitude'>) {
+  const latitude = provider.latitude == null ? NaN : Number(provider.latitude);
+  const longitude = provider.longitude == null ? NaN : Number(provider.longitude);
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? { latitude, longitude }
+    : { latitude: null, longitude: null };
+}
 @Injectable()
 export class RoomsService {
   constructor(
@@ -73,13 +82,13 @@ export class RoomsService {
     }> = [];
     for (const room of rooms) {
       const provider = room.provider;
-      const location = { latitude: provider.latitude, longitude: provider.longitude };
+      const location = providerLocation(provider);
       if (dto.latitude == null) {
         items.push({ ...this.toResponse(room), providerName: provider.name, address: provider.address, ...location, distanceKm: null });
         continue;
       }
-      if (provider.latitude == null || provider.longitude == null) continue;
-      const distance = distanceKm(dto.latitude, dto.longitude!, provider.latitude, provider.longitude);
+      if (location.latitude == null || location.longitude == null) continue;
+      const distance = distanceKm(dto.latitude, dto.longitude!, location.latitude, location.longitude);
       if (distance > (dto.radius ?? 3)) continue;
       items.push({ ...this.toResponse(room), providerName: provider.name, address: provider.address,
         ...location, distanceKm: Math.round(distance * 100) / 100 });

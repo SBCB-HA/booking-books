@@ -1,75 +1,28 @@
-# React + TypeScript + Vite
+# Roomly frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite interface for Roomly. See the [project README](../README.md) for the product overview, API, deployment and Docker setup.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm ci
+cp .env.example .env.local   # VITE_API_URL=http://localhost:3000 (embedded at build time)
+npm run dev                  # http://localhost:5173
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+The backend must be running at `VITE_API_URL`. In production the app is hosted on Vercel and `/api` is rewritten to the backend (see [`vercel.json`](vercel.json)).
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Checks
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm test         # Vitest + Testing Library (jsdom)
+npm run lint     # ESLint
+npm run build    # TypeScript type check + production build
 ```
+
+## Where things are
+
+- `src/pages/ExplorePage` — room discovery by date, time range, capacity and location; owns the search state. Each availability search aborts the previous request and ignores stale responses; the map stays mounted once a search has run, and clicking the map sets a new origin and searches again.
+- `src/components/RoomMap` — Leaflet (`react-leaflet`) map on OpenStreetMap tiles. Provider markers group available rooms; popups show name, address, rooms and a Google Maps directions link. Marker/popup clicks never move the search origin, and the viewport is kept across result updates.
+- `src/api` — typed API clients (`rooms.ts` maps search results, including numeric provider coordinates).
+- `src/data/map-directions.ts` — Google Maps URLs directions link (no API key).

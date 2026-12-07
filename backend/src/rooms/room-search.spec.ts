@@ -25,7 +25,7 @@ function setup(rooms: Room[] = []) {
   return { service: new RoomsService(repository), clauses };
 }
 
-function room(id: string, latitude: number | null, longitude: number | null): Room {
+function room(id: string, latitude: number | string | null, longitude: number | string | null): Room {
   return Object.assign(new Room(), {
     id, providerId: `provider-${id}`, name: id, description: null, capacity: 8,
     openTime: '08:00', closeTime: '22:00', imageUrl: null, isActive: true,
@@ -58,5 +58,31 @@ describe('room discovery', () => {
     await expect(service.searchAvailable(slot({ endAt: `${day}T09:00:00+07:00` }))).rejects.toThrow(BadRequestException);
     await expect(service.searchAvailable(slot({ latitude: 10.77 }))).rejects.toThrow(BadRequestException);
     await expect(service.searchAvailable(slot({ radius: 3 }))).rejects.toThrow(BadRequestException);
+  });
+
+  it('returns provider id, name, address and numeric coordinates for map markers', async () => {
+    const { service } = setup([room('A', '21.02445', '105.8554'), room('Half', 21.01, null), room('Bad', 'x', 'y')]);
+    const result = await service.searchAvailable(slot());
+    expect(result.items.map(({ id, providerId, providerName, address, latitude, longitude }) =>
+      ({ id, providerId, providerName, address, latitude, longitude }))).toEqual([
+      { id: 'A', providerId: 'provider-A', providerName: 'Provider A', address: 'Address A', latitude: 21.02445, longitude: 105.8554 },
+      { id: 'Half', providerId: 'provider-Half', providerName: 'Provider Half', address: 'Address Half', latitude: null, longitude: null },
+      { id: 'Bad', providerId: 'provider-Bad', providerName: 'Provider Bad', address: 'Address Bad', latitude: null, longitude: null },
+    ]);
+  });
+
+  it.each([
+    [1, ['HoanKiem']],
+    [3, ['HoanKiem', 'HaiBaTrung']],
+    [5, ['HoanKiem', 'HaiBaTrung', 'DongDa', 'TayHo']],
+  ])('applies a %i km radius around Hoan Kiem Lake to the Hanoi demo coordinates', async (radius, expected) => {
+    const { service } = setup([
+      room('HoanKiem', 21.02445, 105.8554), room('HaiBaTrung', 21.0147, 105.8579),
+      room('DongDa', 21.0125, 105.8203), room('CauGiay', 21.0333, 105.7896),
+      room('ThanhXuan', 20.9985, 105.812), room('TayHo', 21.0642, 105.828),
+    ]);
+    const result = await service.searchAvailable(slot({ latitude: 21.0285, longitude: 105.8521, radius }));
+    expect(result.items.map((item) => item.id)).toEqual(expected);
+    for (const item of result.items) expect(item.distanceKm).toBeLessThanOrEqual(radius);
   });
 });

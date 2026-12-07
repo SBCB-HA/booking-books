@@ -12,8 +12,8 @@ interface RoomResponse {
   address?: string;
   providerName?: string;
   providerId?: string;
-  latitude?: number | null;
-  longitude?: number | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
   distanceKm?: number | null;
 }
 
@@ -26,6 +26,13 @@ export interface BookingRoom extends RoomCardData {
   distanceKm?: number | null;
 }
 
+// Only a finite latitude/longitude pair can be drawn on the map.
+function coordinates(room: RoomResponse) {
+  const latitude = room.latitude == null ? NaN : Number(room.latitude);
+  const longitude = room.longitude == null ? NaN : Number(room.longitude);
+  return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : { latitude: null, longitude: null };
+}
+
 function toRoom(room: RoomResponse): BookingRoom {
   const images = room.imageUrl ? [room.imageUrl] : previewRooms[0].images;
   return {
@@ -35,7 +42,7 @@ function toRoom(room: RoomResponse): BookingRoom {
     image: images[0], images, illustrativeImages: !room.imageUrl,
     address: room.address || 'Địa chỉ đang cập nhật', amenities: [],
     providerId: room.providerId, providerName: room.providerName,
-    latitude: room.latitude, longitude: room.longitude, distanceKm: room.distanceKm,
+    ...coordinates(room), distanceKm: room.distanceKm,
   };
 }
 

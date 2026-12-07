@@ -2,7 +2,17 @@
 
 Roomly is a web application that lets customers find meeting rooms, check availability, and book time slots. Staff manage providers, rooms, room blocks, and booking requests.
 
+**Who it is for:** people who need a meeting room for a specific hour — freelancers, small teams, startups, and companies meeting clients — and the operations staff of the venues that rent those rooms.
+
 **Product focus:** find an available meeting room for a chosen time range, then see nearby locations on a map. Search is a live snapshot; the booking API checks again and PostgreSQL's exclusion constraint prevents overlapping active bookings.
+
+**Customer journey:**
+
+1. Choose a date, start time, duration, and minimum capacity, then click **Show available rooms**.
+2. Optionally narrow the results to 1, 3, or 5 km around your current position, or click the map to search around another point.
+3. Compare the available rooms on the map and in the result cards; open a provider marker for its address, its available rooms, and a Google Maps directions link.
+4. Open a room, confirm the time slot and guest count, and submit a booking. It starts as `PENDING` and already holds the slot.
+5. Staff confirm or reject the request; the customer follows the status and can cancel under the cancellation policy.
 
 ## Project documentation
 
@@ -12,7 +22,7 @@ Roomly is a web application that lets customers find meeting rooms, check availa
 
 This README summarizes how to run the system and what it currently supports. The software specification provides detailed rules, business examples, and unit test cases.
 
-**Current public demo:** the frontend is hosted on Vercel at <https://roomly-ten-mu.vercel.app>. The rewrite in [`frontend/vercel.json`](frontend/vercel.json) forwards `/api` requests to the backend on Render. This is separate from the single-server Docker Compose production example below; that example does not describe how the current public demo is hosted.
+**Current public demo:** the frontend is hosted on Vercel at <https://roomly-ten-mu.vercel.app>. The rewrite in [`frontend/vercel.json`](frontend/vercel.json) forwards `/api` requests to the backend on Render (`https://booking-books.onrender.com`), which is built from [`backend/Dockerfile`](backend/Dockerfile) and uses a Neon PostgreSQL database. On every start, the backend container runs `typeorm migration:run` and only then starts the API, so pending migrations are applied automatically on deploy; a failed migration stops the start. This is separate from the single-server Docker Compose production example below; that example does not describe how the current public demo is hosted. The public demo database holds the fictional Hanoi demo dataset described under [Demo data](#demo-data). The Provider-coordinate migration adds nullable columns; it does not invent locations for existing providers, which is why demo providers created before it have no map markers. To move the demo dataset to Hanoi in place (with coordinates), use `scripts/update-demo-hanoi.mjs` as described in [Moving existing demo data to Hanoi](#moving-existing-demo-data-to-hanoi). For real venues, sign in as STAFF/ADMIN, open **Providers**, and enter the actual address and matching latitude/longitude.
 
 ## Main features
 
@@ -24,7 +34,13 @@ This README summarizes how to run the system and what it currently supports. The
 
 ### Room discovery by time and location
 
-On the room exploration page, choose a date, start time, duration, and minimum capacity. `GET /rooms/search` returns only active rooms from active providers that cover the full time range and have no overlapping `PENDING`/`CONFIRMED` booking or RoomBlock. Adjacent intervals are allowed. The map and room list use the same response. With permission, **Near me** filters to a 1, 3, or 5 km radius and sorts by straight-line distance; clicking the map can set a manual search point. STAFF/ADMIN can enter optional latitude and longitude together in the Provider form; locations without coordinates remain in time-only results but do not appear as map markers or nearby results. The map uses OpenStreetMap tiles with attribution; [its tile policy](https://operations.osmfoundation.org/policies/tiles/) applies. Demo coordinates are approximate and are not verified venue locations.
+On the room exploration page, choose a date, start time, duration, and minimum capacity. `GET /rooms/search` returns only active rooms from active providers that cover the full time range and have no overlapping `PENDING`/`CONFIRMED` booking or RoomBlock. Adjacent intervals are allowed. The map and room list use the same response. With browser location permission, **Near me** filters to a 1, 3, or 5 km radius around the user and sorts by straight-line (haversine) distance; the backend computes the distance from each provider's coordinates and drops providers outside the radius. STAFF/ADMIN can enter optional latitude and longitude together in the Provider form; locations without coordinates remain in time-only results but do not appear as map markers or nearby results. The map is drawn with [Leaflet](https://leafletjs.com/) (through `react-leaflet`) on OpenStreetMap tiles with attribution; [the OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) applies. Demo coordinates are approximate and are not verified venue locations.
+
+**Interactive map selection.** After the first search, the map stays on the page. Clicking an empty part of the map sets that point as the search origin, shows a marker there, switches the location mode to nearby search, and immediately searches again with the current date, time range, capacity, and radius — without reloading the page or resetting the map view. Clicks on provider markers, popups, and map controls, and a click that only closes an open popup, never move the search origin. The map frames the results once; later updates keep the user's zoom and position (an origin outside the visible area is panned into view).
+
+**Stale results and request handling.** Each availability search cancels the previous one (`AbortController`) and carries a sequence number, so a slow older response or error can never overwrite a newer result. While a search is running, earlier rooms and markers are hidden and the map shows a loading status; if the user changes a filter by hand, the old results are hidden with a prompt to search again, so outdated availability is never shown as current. A failed search keeps the map, shows the error, and **Retry** repeats the same search.
+
+The initial **Featured rooms** list does not show a map. Select a future time range and click **Show available rooms**; the map then appears above the search-result cards. A map marker groups available rooms at one provider. Its popup and each room's detail page offer **Directions in Google Maps** when that provider has both coordinates. This opens Google Maps in a new tab with the provider coordinates as the destination; routing and travel time stay in Google Maps. Roomly does not embed Google Maps or call its Directions API, so this link needs no Google Maps API key or Cloud Billing account. [Google Maps URLs documentation](https://developers.google.com/maps/documentation/urls/get-started).
 
 Search does not reserve a room. Another customer can book before the searcher submits; the booking API will then return HTTP 409. The displayed price follows the shared duration tiers, not an hourly rate.
 
@@ -42,17 +58,84 @@ A customer can cancel a `PENDING` booking before it starts at no charge. A `CONF
 
 STAFF or ADMIN can create a `RoomBlock` to make a room unavailable. The system rejects a block that overlaps a `PENDING` or `CONFIRMED` booking; staff must handle the booking first. Creating a block does not automatically cancel a customer's booking. A block entirely in the past is rejected, while an ongoing block is allowed for urgent maintenance.
 
-PostgreSQL prevents overlapping bookings through the `booking_no_overlap` constraint. The backend checks booking–RoomBlock conflicts within a transaction that locks the `Room` row; this is not a cross-table database constraint. The specification explains these rules and concurrent-request examples in detail.
+### Database design and concurrency
+
+The main tables are `User`, `Providers` (with optional `latitude`/`longitude`), `Room` (each room belongs to one provider), `Booking` (one room, one customer), `RoomBlock`, and `PasswordResetToken`. The schema is managed only through TypeORM migrations in [`backend/src/database/migrations`](backend/src/database/migrations).
+
+PostgreSQL itself prevents overlapping bookings with an exclusion constraint on the `Booking` table (from the `CreateBooking` migration, using the `btree_gist` extension):
+
+```sql
+CONSTRAINT "booking_no_overlap" EXCLUDE USING gist (
+  "roomId" WITH =,
+  tstzrange("startAt", "endAt", '[)') WITH &&
+) WHERE ("status" IN ('PENDING', 'CONFIRMED'))
+```
+
+Two active bookings for the same room cannot have overlapping half-open ranges, even when two requests arrive at the same moment: the second insert fails and the API returns HTTP 409 `ROOM_NOT_AVAILABLE`. `REJECTED` and `CANCELLED` bookings are outside the constraint, and touching ranges (09:00–10:00 and 10:00–11:00) do not overlap. Booking–RoomBlock conflicts are not a cross-table database constraint; the backend checks them inside a transaction that locks the `Room` row, and RoomBlock creation locks the same row, so the two operations are serialized. The specification explains these rules and concurrent-request examples in detail.
+
+## API overview
+
+The backend serves JSON over HTTP; interactive documentation is at `/docs` (Swagger) while the backend runs. Authentication uses the HttpOnly JWT cookie set by `POST /auth/login`. **P** = public, **C** = CUSTOMER, **S/A** = STAFF or ADMIN, **U** = any signed-in user.
+
+| Area | Endpoints |
+| --- | --- |
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout` (U), `GET /auth/me` (U), `POST /auth/forgot-password`, `POST /auth/reset-password` |
+| Rooms (P) | `GET /rooms`, `GET /rooms/search`, `GET /rooms/:id`, `GET /rooms/:id/availability?date=YYYY-MM-DD` |
+| Rooms (S/A) | `GET /rooms/management`, `POST /rooms`, `PATCH /rooms/:id`, `DELETE /rooms/:id` (deactivates) |
+| Providers | `GET /providers`, `GET /providers/:id` (P); `POST`, `PATCH /providers/:id`, `DELETE /providers/:id` (S/A, deactivates) |
+| Room blocks (S/A) | `GET`/`POST /rooms/:roomId/blocks`, `DELETE /rooms/:roomId/blocks/:blockId` |
+| Bookings | `POST /bookings` (C), `GET /bookings/me` (C), `GET /bookings` (S/A), `GET /bookings/:id`, `GET /bookings/:id/cancellation-preview`, `PATCH /bookings/:id/cancel` (C/S/A), `PATCH /bookings/:id/confirm`, `PATCH /bookings/:id/reject` (S/A) |
+
+**`GET /rooms/search`** — available rooms for a time range.
+
+| Parameter | Required | Rules |
+| --- | --- | --- |
+| `startAt`, `endAt` | yes | ISO 8601 with a time-zone offset; future; same Vietnam calendar day; 30–720 minutes; 15-minute steps |
+| `minCapacity` | no | integer ≥ 1 |
+| `latitude`, `longitude` | no | send both or neither; −90…90 and −180…180 |
+| `radius` | no | kilometres, 0.1–50, only together with a location; default 3 (the interface offers 1, 3, and 5) |
+
+```http
+GET /rooms/search?startAt=2026-12-10T09:00:00%2B07:00&endAt=2026-12-10T10:00:00%2B07:00&minCapacity=4&latitude=21.0285&longitude=105.8521&radius=1
+```
+
+```json
+{
+  "items": [
+    {
+      "id": "77df4f59-…",
+      "providerId": "610a6217-c5dd-5600-a2f5-e15e334485c4",
+      "providerName": "Hồ Gươm Meeting Loft (Demo)",
+      "address": "27 Tràng Tiền, Hoàn Kiếm, Hà Nội",
+      "latitude": 21.02445,
+      "longitude": 105.8554,
+      "distanceKm": 0.57,
+      "name": "Phòng Atlas",
+      "description": "Phòng Atlas tại Hồ Gươm Meeting Loft (Demo), phù hợp cho tối đa 8 người. Tiện ích: …",
+      "capacity": 8,
+      "openTime": "08:00:00",
+      "closeTime": "21:00:00",
+      "imageUrl": "https://images.unsplash.com/…",
+      "isActive": true,
+      "createdAt": "…",
+      "updatedAt": "…"
+    }
+  ],
+  "total": 1
+}
+```
+
+`latitude`/`longitude` are numbers, or `null` when the provider has no coordinates. `distanceKm` is `null` for time-only searches; with a location, results are sorted by distance. Invalid time ranges or incomplete locations return 400. The response is a snapshot: `POST /bookings` checks availability again and may return 409.
 
 ## Technology and project structure
 
-- Frontend: React, TypeScript, and Vite; Nginx serves the Docker build.
+- Frontend: React, TypeScript, and Vite; Leaflet/`react-leaflet` with OpenStreetMap tiles for the map; Nginx serves the Docker build.
 - Backend: NestJS and TypeORM; API and Swagger documentation.
 - Database: PostgreSQL, with schema changes managed through migrations.
 - Authentication: bcrypt password hashing; JWT in an HttpOnly cookie; single-use password-reset links sent by email. Logout and password reset revoke older sessions through `User.tokenVersion`.
 
 ```text
-backend/             API, business logic, migrations, and demo-data script
+backend/             API, business logic, migrations, and demo-data scripts (scripts/)
 frontend/            React interface
 docs/                Word software specification
 docker-compose.yml   PostgreSQL, migrate, seed, backend, and frontend services
@@ -113,7 +196,7 @@ To grant ADMIN instead, use `SET role = 'ADMIN'` for the registered account. Ent
 
 ### Demo data
 
-When you run `docker compose up --build -d`, the `seed` service runs automatically after migration and before the backend. It adds 4 providers with approximate district-center coordinates in Hanoi, 20 rooms (19 active), and 2 shared RoomBlocks. New and existing users therefore see the same room list; **you do not need to create a CUSTOMER first or reseed on every login**. The script does not create accounts or change roles, and it refuses to run when `NODE_ENV=production`.
+When you run `docker compose up --build -d`, the `seed` service runs automatically after migration and before the backend. It adds 6 fictional demo providers in Hanoi (Hoàn Kiếm, Hai Bà Trưng, Đống Đa, Cầu Giấy, Thanh Xuân, Tây Hồ) with approximate coordinates, 4 rooms each (24 active rooms), and 2 shared RoomBlocks. The dataset lives in [`backend/scripts/demo-data.mjs`](backend/scripts/demo-data.mjs). Every provider name ends in **(Demo)** and every description says the location is fictional; these are not verified real venues. Room amenities are listed in the room description. New and existing users therefore see the same room list; **you do not need to create a CUSTOMER first or reseed on every login**. The script does not create accounts or change roles, and it refuses to run when `NODE_ENV=production`.
 
 You can check or rerun it manually. Demo records have fixed IDs, so rerunning the script does not create duplicates:
 
@@ -129,6 +212,25 @@ docker compose exec backend node scripts/seed-demo.mjs --apply --customer-email=
 ```
 
 Sample bookings are assigned only to the selected account on the first run; the script does not attach bookings to every new account. STAFF/ADMIN roles are still assigned manually as described above.
+
+### Moving existing demo data to Hanoi
+
+`seed-demo.mjs` only inserts missing rows. A database that already holds the older demo dataset (Ho Chi Minh City addresses, no coordinates) is updated in place by [`backend/scripts/update-demo-hanoi.mjs`](backend/scripts/update-demo-hanoi.mjs):
+
+- It touches only rows with the fixed demo IDs, and stops if a demo provider no longer has a `@roomly.example` email, if a demo room belongs to a non-demo provider, if another provider already uses a demo email/phone, or if new capacity/opening hours would invalidate an active future booking.
+- It updates rows instead of deleting them, so bookings, RoomBlocks, users and booking history stay attached. Four original rooms move to the two new demo providers (their bookings move with them); four rooms are added. Existing room images and the legacy price column are kept.
+- It runs in one transaction, locks the demo Provider/Room rows (serializing with booking creation), verifies that bookings, users, RoomBlocks and non-demo rows are unchanged, and only then commits. Running it again changes nothing.
+- Without `--apply` it is a dry run: it performs the same writes and rolls them back, printing every change. `--apply` additionally requires `--confirm-host=<database host>` matching `DATABASE_URL`.
+
+```bash
+cd backend
+node --env-file=.env scripts/update-demo-hanoi.mjs                                   # preview
+node --env-file=.env scripts/update-demo-hanoi.mjs --apply --confirm-host=localhost  # apply
+```
+
+For the hosted demo database (Neon), keep the connection string in an ignored env file such as `backend/.env.neon` (never commit it), back the database up first (a Neon branch or `pg_dump -Fc`), run the preview, and then apply with `--confirm-host` set to the host the preview prints. A later preview should report that nothing needs to change. The hosted demo database has already been moved to this dataset.
+
+No migration is needed: the coordinate columns already exist, and the script does not change the schema or the booking exclusion constraint.
 
 ### Password reset by email
 
@@ -253,13 +355,16 @@ npm run build
 
 cd ../frontend
 npm ci
+npm test          # Vitest + Testing Library
 npm run lint
-npm run build
+npm run build     # includes the TypeScript type check
 ```
 
 A basic manual flow is: CUSTOMER creates a `PENDING` booking → STAFF confirms it → CUSTOMER sees `CONFIRMED`. You can also test room blocks, cancellation rules, password reset, and rejection of an old JWT after logout.
 
-Backend unit tests use Jest and are located in `backend/src/**/*.spec.ts`. Run `npm test` from `backend/` to check authentication, authorization, providers, rooms, bookings, room blocks, and error codes. These tests mock dependencies where appropriate and do not require a running database. The specification has a separate section describing test groups, inputs, and expected results.
+Backend unit tests use Jest and are located in `backend/src/**/*.spec.ts`. Run `npm test` from `backend/` to check authentication, authorization, providers, rooms (including time-based search, coordinate output, and 1/3/5 km radius filtering), bookings, room blocks, and error codes. These tests mock dependencies where appropriate and do not require a running database. The specification has a separate section describing test groups, inputs, and expected results. `npm run test:demo-data` checks the Hanoi demo dataset and the update planner without a database.
+
+Frontend tests use Vitest, Testing Library, and jsdom (`frontend/src/**/*.test.ts(x)`). They cover the room exploration page (the map stays mounted when a location is picked, automatic search with the current filters, stale-response and abort handling, error and retry, hidden outdated results), the map component (marker and popup clicks do not move the origin, viewport preservation, provider popups with address, rooms, and directions link), the search API mapping, and the Google Maps Directions URL. Leaflet itself is replaced by a test double in these tests.
 
 `npm run test:e2e` currently runs only a basic HTTP `GET /` smoke test, not a complete booking-flow test. It imports the backend application and therefore needs a reachable PostgreSQL instance plus `DATABASE_URL` and `JWT_SECRET` in `backend/.env`. Run it separately after setting those prerequisites:
 
@@ -268,7 +373,7 @@ cd backend
 npm run test:e2e
 ```
 
-PostgreSQL integration tests for booking confirmation and RoomBlocks are separate from both unit tests and the smoke test. They require a dedicated database whose name ends in `_test`; see the [integration testing guide](backend/test/README.md). Do not run them against a database containing demo data. Their commands are `npm run test:booking:integration` and `npm run test:room-block:integration`.
+PostgreSQL integration tests are separate from both unit tests and the smoke test. They require a dedicated database whose name ends in `_test`; see the [integration testing guide](backend/test/README.md). Do not run them against a database containing demo data. Their commands are `npm run test:booking:integration`, `npm run test:room-block:integration`, and `npm run test:demo-data:integration` (the last one runs the demo-data update script against disposable schemas and checks dry-run, idempotency, refusal cases, unchanged bookings, and search results).
 
 ```bash
 docker compose down
@@ -294,4 +399,4 @@ Before public deployment or running multiple backend instances, the following al
 - **Login rate limiting behind a reverse proxy:** `trust proxy` is not currently configured, and rate-limit counters are stored in each process's memory. Configure trusted proxies correctly and use shared storage when running multiple backend instances.
 - **Swagger and request protection:** `/docs` is currently enabled even when `NODE_ENV=production`. State-changing requests do not check the `Origin` header or use a separate CSRF token; the cookie currently relies on `SameSite=Lax`.
 - **Password-reset email:** the request currently waits for email delivery before responding, and no scheduled job removes expired tokens. A mail queue and token-cleanup job could address these points.
-- **Testing and operations:** the backend has unit and PostgreSQL integration tests, but the frontend has no automated tests. GitHub Actions, a health-check endpoint, and request-ID-based logging are not yet in place.
+- **Testing and operations:** the backend has unit and PostgreSQL integration tests and the frontend has component tests, but there is no end-to-end browser test of the full booking flow. GitHub Actions, a health-check endpoint, and request-ID-based logging are not yet in place.

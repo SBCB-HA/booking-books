@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { LeafletMouseEvent } from 'leaflet';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookingRoom } from '../../api/rooms';
@@ -31,7 +31,7 @@ vi.mock('react-leaflet', () => ({
 function room(id: string, latitude: number, longitude: number, providerId = id): BookingRoom {
   return {
     id, name: `Phòng ${id}`, capacity: 6, description: '', openTime: '08:00', closeTime: '20:00',
-    image: '', images: [], illustrativeImages: true, address: 'Hà Nội', amenities: [],
+    image: '', images: [], illustrativeImages: true, address: `${providerId} Tràng Tiền, Hà Nội`, amenities: [],
     providerId, providerName: `Cơ sở ${providerId}`, latitude, longitude, distanceKm: 1,
   };
 }
@@ -152,6 +152,26 @@ describe('RoomMap', () => {
       onChooseOrigin={onChooseOrigin} onSelectRoom={onSelectRoom} />);
     expect(leaflet.map.panTo).toHaveBeenCalledTimes(1);
     expect(leaflet.map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('groups rooms by provider and shows name, address, available rooms and a directions link', () => {
+    renderMap({ rooms: [room('a', 21.02445, 105.8554, 'p1'), room('b', 21.02445, 105.8554, 'p1'), room('c', 21.0147, 105.8579, 'p2')] });
+    const markers = screen.getAllByTestId('marker');
+    expect(markers).toHaveLength(2);
+    const first = within(markers[0]);
+    expect(first.getByText('Cơ sở p1')).toBeInTheDocument();
+    expect(first.getByText('p1 Tràng Tiền, Hà Nội')).toBeInTheDocument();
+    expect(first.getByText('2 phòng còn trống')).toBeInTheDocument();
+    expect(first.getAllByRole('button').map((button) => button.textContent)).toEqual(['Phòng a · Xem phòng', 'Phòng b · Xem phòng']);
+    const link = first.getByRole('link', { name: /Chỉ đường bằng Google Maps/ });
+    expect(link).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=21.02445%2C105.8554');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('skips rooms without coordinates', () => {
+    renderMap({ rooms: [{ ...room('a', 21, 105), latitude: null, longitude: null }] });
+    expect(screen.queryByTestId('marker')).not.toBeInTheDocument();
   });
 
   it('renders the status overlay and busy state', () => {

@@ -65,12 +65,12 @@ export default function RoomMap({ rooms, origin, onChooseOrigin, onSelectRoom, l
   status?: string;
 }) {
   const locations = useMemo(() => {
-    const places = new Map<string, { latitude: number; longitude: number; name: string; rooms: BookingRoom[] }>();
+    const places = new Map<string, { latitude: number; longitude: number; name: string; address: string; rooms: BookingRoom[] }>();
     for (const room of rooms) {
       if (room.latitude == null || room.longitude == null) continue;
       const key = room.providerId || `${room.latitude}:${room.longitude}`;
       const place = places.get(key) || { latitude: room.latitude, longitude: room.longitude,
-        name: room.providerName || room.address, rooms: [] };
+        name: room.providerName || room.address, address: room.address, rooms: [] };
       place.rooms.push(room);
       places.set(key, place);
     }
@@ -88,7 +88,9 @@ export default function RoomMap({ rooms, origin, onChooseOrigin, onSelectRoom, l
         {locations.map(([key, place]) => <CircleMarker key={key}
           center={[place.latitude, place.longitude]} radius={12} bubblingMouseEvents={false}
           pathOptions={{ color: '#23634f', fillColor: '#62a88f', fillOpacity: .9 }}>
-          <Popup><strong>{place.name}</strong><p>{place.rooms.length} phòng còn trống</p>
+          <Popup><strong className="room-map-place">{place.name}</strong>
+            {place.address && place.address !== place.name && <p className="room-map-address">{place.address}</p>}
+            <p className="room-map-count">{place.rooms.length} phòng còn trống</p>
             {place.rooms.map((room) => <button className="room-map-room" key={room.id} type="button" onClick={() => onSelectRoom(room.id)}>{room.name} · Xem phòng</button>)}
             <a className="room-map-directions" href={googleMapsDirectionsUrl(place.latitude, place.longitude)} target="_blank" rel="noopener noreferrer">Chỉ đường bằng Google Maps ↗</a>
           </Popup>

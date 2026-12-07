@@ -6,7 +6,7 @@ RUN npm ci
 
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
-COPY scripts/seed-demo.mjs ./scripts/seed-demo.mjs
+COPY scripts/seed-demo.mjs scripts/demo-data.mjs scripts/demo-plan.mjs scripts/update-demo-hanoi.mjs ./scripts/
 RUN npm run build
 
 FROM node:26.13.0-bookworm-slim AS production-deps

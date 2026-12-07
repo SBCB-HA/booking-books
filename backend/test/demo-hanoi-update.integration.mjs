@@ -1,0 +1,210 @@
+// Real PostgreSQL tests for scripts/update-demo-hanoi.mjs and the room search API on its data.
+// Run only against a dedicated test database (name must end in _test); never reads .env:
+//   DEMO_TEST_DATABASE=roomly_test DEMO_TEST_HOST=127.0.0.1 DEMO_TEST_USER=postgres npm run test:demo-data:integration
+// Each test uses a fresh random schema and drops it afterwards.
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { DataSource } from 'typeorm';
+import { User } from '../dist/users/entities/user.entity.js';
+import { Provider } from '../dist/providers/entities/providers.entity.js';
+import { Room } from '../dist/rooms/entities/room.entity/room.entity.js';
+import { Booking } from '../dist/bookings/entities/booking.entity.js';
+import { RoomBlock } from '../dist/room-blocks/entities/room-block.entity/room-block.entity.js';
+import { RoomsService } from '../dist/rooms/rooms.service.js';
+import { SearchRoomDTO } from '../dist/rooms/dto/search-room.dto.js';
+import { DEMO_PROVIDERS, DEMO_ROOMS, ORIGINAL_ROOM_KEYS, seedId } from '../scripts/demo-data.mjs';
+
+const database = process.env.DEMO_TEST_DATABASE;
+if (!database || !database.endsWith('_test')) throw new Error('Set DEMO_TEST_DATABASE to a dedicated database ending in _test.');
+const host = process.env.DEMO_TEST_HOST || '127.0.0.1';
+const port = Number(process.env.DEMO_TEST_PORT || 5432);
+const user = process.env.DEMO_TEST_USER;
+const password = process.env.DEMO_TEST_PASSWORD;
+
+// The original demo dataset as it exists on the public demo: HCM addresses, no coordinates.
+const OLD_PROVIDERS = {
+  riverfront: ['Riverfront Office', 'riverfront@roomly.example', '0900000101', '25 Lê Lợi, Quận 1, TP.HCM'],
+  greenpoint: ['Greenpoint Tower', 'greenpoint@roomly.example', '0900000102', '50 Nguyễn Huệ, Quận 1, TP.HCM'],
+  midtown: ['Midtown Hub', 'midtown@roomly.example', '0900000103', '120 Hai Bà Trưng, Quận 1, TP.HCM'],
+  lakeside: ['Lakeside Workspace', 'lakeside@roomly.example', '0900000104', '35 Điện Biên Phủ, Bình Thạnh, TP.HCM'],
+};
+const OLD_ROOM_PROVIDER = {
+  atlas: 'riverfront', 'studio-02': 'riverfront', horizon: 'riverfront', focus: 'riverfront', riverside: 'riverfront',
+  orchid: 'greenpoint', collab: 'greenpoint', bamboo: 'greenpoint', summit: 'greenpoint', lotus: 'greenpoint',
+  central: 'midtown', spark: 'midtown', executive: 'midtown', connect: 'midtown', workshop: 'midtown',
+  'lake-view': 'lakeside', nest: 'lakeside', ocean: 'lakeside', sunrise: 'lakeside', retreat: 'lakeside',
+};
+
+const day = (offset) => new Date(Date.now() + offset * 86_400_000 + 7 * 3_600_000).toISOString().slice(0, 10);
+const at = (offset, time) => `${day(offset)}T${time}:00+07:00`;
+
+async function freshSchema(t, { legacy = true } = {}) {
+  const schema = `demo_hanoi_${randomBytes(6).toString('hex')}`;
+  const admin = new DataSource({ type: 'postgres', host, port, username: user, password, database });
+  await admin.initialize();
+  await admin.query(`CREATE SCHEMA "${schema}"`);
+  await admin.destroy();
+  const source = new DataSource({
+    type: 'postgres', host, port, username: user, password, database, schema,
+    entities: [User, Provider, Room, Booking, RoomBlock], synchronize: true, logging: false,
+    extra: { options: `-c search_path=${schema}` },
+  });
+  await source.initialize();
+  // Per-test cleanup (a root-level after() hook would fire after the first awaited test).
+  t.after(async () => {
+    await source.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await source.destroy();
+  });
+  await source.query(`INSERT INTO "User" (id, name, email, "passwordHash", role) VALUES ('u1', 'Khách', 'c@example.com', 'x', 'CUSTOMER')`);
+  if (legacy) {
+    for (const [key, [name, email, phone, address]] of Object.entries(OLD_PROVIDERS)) {
+      await source.query(`INSERT INTO "Providers" (id, name, description, email, phone, address) VALUES ($1, $2, 'cũ', $3, $4, $5)`,
+        [seedId(`provider:${key}`), name, email, phone, address]);
+    }
+    for (const key of ORIGINAL_ROOM_KEYS) {
+      await source.query(`INSERT INTO "Room" (id, "providerId", name, description, capacity, "pricePerHour", "openTime", "closeTime", "imageUrl", "isActive")
+        VALUES ($1, $2, $3, 'cũ', 8, 0, '08:00', '22:00', $4, $5)`,
+      [seedId(`room:${key}`), seedId(`provider:${OLD_ROOM_PROVIDER[key]}`), `Old ${key}`, `https://img/${key}.jpg`, key !== 'retreat']);
+    }
+    await source.query(`INSERT INTO "Booking" (id, "userId", "roomId", "startAt", "endAt", guests, "contactName", "contactPhone", status, "totalAmount", "cancellationFee")
+      VALUES ('b-atlas', 'u1', $1, $2, $3, 4, 'A', '0900', 'CONFIRMED', 100000, 0),
+             ('b-riverside', 'u1', $4, $5, $6, 2, 'A', '0900', 'PENDING', 100000, 0)`,
+    [seedId('room:atlas'), at(2, '10:00'), at(2, '11:00'), seedId('room:riverside'), at(3, '09:00'), at(3, '10:00')]);
+  }
+  // A real, user-created provider and room that must never change.
+  await source.query(`INSERT INTO "Providers" (id, name, email, phone, address, latitude, longitude) VALUES ('real', 'Công ty Thật', 'a@real.vn', '0911', '1 Phố Thật, Hà Nội', 21.03, 105.85)`);
+  await source.query(`INSERT INTO "Room" (id, "providerId", name, capacity, "pricePerHour", "openTime", "closeTime") VALUES ('real-room', 'real', 'Phòng Thật', 5, 0, '09:00', '17:00')`);
+  const connectionString = `postgresql://${encodeURIComponent(user ?? '')}${password ? `:${encodeURIComponent(password)}` : ''}@${host}:${port}/${database}?options=${encodeURIComponent(`-c search_path=${schema}`)}`;
+  return { source, connectionString };
+}
+
+const script = fileURLToPath(new URL('../scripts/update-demo-hanoi.mjs', import.meta.url));
+// Runs the real CLI exactly as an operator would, with DATABASE_URL pointing at the test schema.
+function cli(connectionString, args = []) {
+  return new Promise((resolve) => {
+    execFile(process.execPath, [script, ...args], { env: { ...process.env, DATABASE_URL: connectionString } },
+      (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: `${stdout}${stderr}` }));
+  });
+}
+const applyArgs = ['--apply', `--confirm-host=${host}`];
+const snapshot = async (source, sql) => JSON.stringify(await source.query(sql));
+
+await test('dry-run reports changes but writes nothing', async (t) => {
+  const { source, connectionString } = await freshSchema(t);
+  const before = await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id');
+  const result = await cli(connectionString);
+  assert.equal(result.code, 0, result.out);
+  assert.match(result.out, /DRY-RUN hợp lệ, chưa lưu: 30 thay đổi/);
+  assert.match(result.out, /latitude: null → 21\.02445/);
+  assert.equal(await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id'), before);
+});
+
+await test('--apply refuses to run without a matching --confirm-host', async (t) => {
+  const { source, connectionString } = await freshSchema(t);
+  const before = await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id');
+  for (const args of [['--apply'], ['--apply', '--confirm-host=ep-other.neon.tech']]) {
+    const result = await cli(connectionString, args);
+    assert.equal(result.code, 1);
+    assert.match(result.out, /--confirm-host=/);
+  }
+  assert.equal(await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id'), before);
+});
+
+await test('apply moves demo data to Hanoi in place, keeps bookings and real data, and is idempotent', async (t) => {
+  const { source, connectionString } = await freshSchema(t);
+  const bookingsBefore = await snapshot(source, 'SELECT * FROM "Booking" ORDER BY id');
+  const realBefore = await snapshot(source, `SELECT p.*, r.* FROM "Providers" p JOIN "Room" r ON r."providerId" = p.id WHERE p.id = 'real'`);
+
+  const first = await cli(connectionString, applyArgs);
+  assert.equal(first.code, 0, first.out);
+  assert.match(first.out, /ĐÃ LƯU: 30 thay đổi/);
+
+  const providers = await source.query('SELECT id, address, latitude, longitude FROM "Providers" WHERE id = ANY($1)', [DEMO_PROVIDERS.map((p) => p.id)]);
+  assert.equal(providers.length, 6);
+  for (const row of providers) {
+    assert.equal(typeof row.latitude, 'number');
+    assert.match(row.address, /Hà Nội$/);
+  }
+  const perProvider = await source.query(`SELECT "providerId", count(*)::int AS n FROM "Room" WHERE "isActive" AND id = ANY($1) GROUP BY 1`, [DEMO_ROOMS.map((r) => r.id)]);
+  assert.deepEqual(perProvider.map((row) => row.n), [4, 4, 4, 4, 4, 4]);
+  assert.equal(await snapshot(source, 'SELECT * FROM "Booking" ORDER BY id'), bookingsBefore);
+  assert.equal(await snapshot(source, `SELECT p.*, r.* FROM "Providers" p JOIN "Room" r ON r."providerId" = p.id WHERE p.id = 'real'`), realBefore);
+  // Existing room images are preserved; the moved room keeps its booking under the new provider.
+  const [atlas] = await source.query('SELECT "imageUrl" FROM "Room" WHERE id = $1', [seedId('room:atlas')]);
+  assert.equal(atlas.imageUrl, 'https://img/atlas.jpg');
+  const [moved] = await source.query(`SELECT r."providerId" FROM "Booking" b JOIN "Room" r ON r.id = b."roomId" WHERE b.id = 'b-riverside'`);
+  assert.equal(moved.providerId, seedId('provider:haibatrung'));
+
+  const second = await cli(connectionString, applyArgs);
+  assert.equal(second.code, 0);
+  assert.match(second.out, /Không có gì cần thay đổi/);
+});
+
+await test('refuses capacity/hour changes that would break an active future booking', async (t) => {
+  const { source, connectionString } = await freshSchema(t);
+  // Bamboo Room becomes capacity 4, 08:30–18:30 in Hanoi; a 6-guest booking makes that unsafe.
+  await source.query(`INSERT INTO "Booking" (id, "userId", "roomId", "startAt", "endAt", guests, "contactName", "contactPhone", status, "totalAmount", "cancellationFee")
+    VALUES ('b-bamboo', 'u1', $1, $2, $3, 6, 'A', '0900', 'CONFIRMED', 100000, 0)`, [seedId('room:bamboo'), at(4, '19:00'), at(4, '20:00')]);
+  const before = await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id');
+  const result = await cli(connectionString, applyArgs);
+  assert.equal(result.code, 2, result.out);
+  assert.match(result.out, /! Booking b-bamboo/);
+  assert.equal(await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id'), before);
+});
+
+await test('refuses demo-ID rows that were turned into real data, and contact clashes', async (t) => {
+  const { source, connectionString } = await freshSchema(t);
+  await source.query(`UPDATE "Providers" SET email = 'owner@real-venue.vn' WHERE id = $1`, [seedId('provider:midtown')]);
+  await source.query(`INSERT INTO "Providers" (id, name, email, phone, address) VALUES ('clash', 'Khác', 'haibatrung@roomly.example', '0922', 'Hà Nội')`);
+  const result = await cli(connectionString, applyArgs);
+  assert.equal(result.code, 2, result.out);
+  assert.equal(result.out.split('\n').filter((line) => line.startsWith('  ! ')).length, 2);
+  const [{ n }] = await source.query('SELECT count(*)::int AS n FROM "Providers" WHERE latitude IS NOT NULL');
+  assert.equal(n, 1, 'only the real provider has coordinates; nothing was written');
+});
+
+await test('creates the full dataset on an empty database', async (t) => {
+  const { source, connectionString } = await freshSchema(t, { legacy: false });
+  const result = await cli(connectionString, applyArgs);
+  assert.match(result.out, /ĐÃ LƯU: 30 thay đổi \(6 Provider mới, 0 Provider sửa, 24 phòng mới, 0 phòng sửa\)/);
+  const [{ n }] = await source.query('SELECT count(*)::int AS n FROM "Room" WHERE id = ANY($1)', [DEMO_ROOMS.map((r) => r.id)]);
+  assert.equal(n, 24);
+});
+
+await test('room search returns markers data and honours time, 1/3/5 km radius after the update', async (t) => {
+  const { source, connectionString } = await freshSchema(t);
+  assert.equal((await cli(connectionString, applyArgs)).code, 0);
+  const service = new RoomsService(source.getRepository(Room));
+  const search = (extra = {}) => service.searchAvailable(Object.assign(new SearchRoomDTO(), {
+    startAt: at(2, '10:00'), endAt: at(2, '11:00'), ...extra,
+  }));
+
+  // Time-only: all 24 demo rooms + the real room, except Atlas (booked 10:00–11:00 that day).
+  const all = await search();
+  assert.equal(all.total, 24);
+  assert.ok(!all.items.some((item) => item.id === seedId('room:atlas')));
+  for (const item of all.items) {
+    assert.equal(typeof item.providerId, 'string');
+    assert.equal(typeof item.providerName, 'string');
+    assert.equal(typeof item.address, 'string');
+    assert.equal(typeof item.latitude, 'number');
+    assert.equal(typeof item.longitude, 'number');
+  }
+  // Adjacent slot: Atlas is available again from 11:00.
+  const adjacent = await search({ startAt: at(2, '11:00'), endAt: at(2, '12:00') });
+  assert.ok(adjacent.items.some((item) => item.id === seedId('room:atlas')));
+
+  // Around Hoan Kiem Lake. The real provider (21.03, 105.85) is ~0.2 km away and counts too.
+  const lake = { latitude: 21.0285, longitude: 105.8521 };
+  const providersWithin = async (radius) => [...new Set((await search({ ...lake, radius })).items.map((item) => item.providerName))].sort();
+  assert.deepEqual(await providersWithin(1), ['Công ty Thật', 'Hồ Gươm Meeting Loft (Demo)']);
+  assert.deepEqual(await providersWithin(3), ['Công ty Thật', 'Hồ Gươm Meeting Loft (Demo)', 'Lò Đúc Workspace (Demo)']);
+  assert.deepEqual(await providersWithin(5), ['Công ty Thật', 'Hồ Gươm Meeting Loft (Demo)', 'Lò Đúc Workspace (Demo)',
+    'Thái Hà CoLab (Demo)', 'West Lake Studio Rooms (Demo)']);
+  const near = await search({ ...lake, radius: 5 });
+  assert.deepEqual(near.items.map((item) => item.distanceKm), near.items.map((item) => item.distanceKm).sort((a, b) => a - b));
+});

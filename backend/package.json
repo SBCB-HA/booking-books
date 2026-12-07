@@ -32,6 +32,9 @@
     "test:booking:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.config.cjs src/bookings --coverage",
     "test:room-block:integration": "npm run build && node --test ./test/room-blocks.integration.mjs",
     "test:booking:integration": "npm run build && node --test ./test/booking-confirmation.integration.mjs",
+    "test:demo-data": "node --test ./test/demo-data.test.mjs",
+    "test:demo-data:integration": "npm run build && node --test ./test/demo-hanoi-update.integration.mjs",
+    "demo:hanoi": "node scripts/update-demo-hanoi.mjs",
     "mail:verify": "node --env-file=.env scripts/verify-smtp.mjs",
     "mail:configure:gmail": "python3 scripts/configure-gmail.py"
   },

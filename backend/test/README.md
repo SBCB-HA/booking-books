@@ -97,3 +97,23 @@ query as `/rooms`. The public route keeps its active-only behavior. The block
 management screen labels inactive rooms and permits viewing/removing old blocks,
 but disables block creation for them. Profile links route STAFF/ADMIN to
 `/staff/bookings` and CUSTOMER to `/bookings`. No migration is needed.
+
+## Hanoi demo-data update
+
+```bash
+npm run test:demo-data            # dataset and planner checks, no database
+
+DEMO_TEST_DATABASE=roomly_test \
+DEMO_TEST_HOST=127.0.0.1 \
+DEMO_TEST_PORT=5432 \
+DEMO_TEST_USER=postgres \
+npm run test:demo-data:integration
+```
+
+The integration suite follows the same rules as the suites above (dedicated `_test` database,
+random disposable schema, never reads `.env`). It loads the original Ho Chi Minh City demo dataset
+plus a user-created provider, then checks that `scripts/update-demo-hanoi.mjs` writes nothing in
+dry-run mode, moves the demo data in place on `--apply`, keeps bookings and non-demo rows
+byte-identical, is idempotent, refuses unsafe cases (booking conflicts, demo rows turned into real
+data, contact clashes), and that `/rooms/search` then returns numeric coordinates and correct
+1/3/5 km radius results.
