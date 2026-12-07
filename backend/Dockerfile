@@ -24,4 +24,4 @@ COPY package.json ./
 COPY --from=build /app/scripts ./scripts
 USER node
 EXPOSE 3000
-CMD ["node", "dist/main.js"]
+CMD ["/bin/sh", "-c", "./node_modules/.bin/typeorm migration:run -d dist/database/data-source.js && exec node dist/main.js"]
