@@ -4,3 +4,5 @@
 .room-map-room { display: block; width: 100%; margin-top: 6px; padding: 5px 7px; border: 1px solid #d9e1e6; border-radius: 5px; background: white; text-align: left; cursor: pointer; }
 .room-map-directions { display: inline-block; margin-top: 10px; color: #23634f; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 640px) { .room-map-canvas { height: 320px; } }
+.room-map-frame { position: relative; }
+.room-map-status { position: absolute; top: 12px; left: 50%; z-index: 500; transform: translateX(-50%); max-width: calc(100% - 24px); margin: 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 255, 255, .95); box-shadow: 0 2px 8px rgba(17, 24, 39, .12); color: #1f2937; font-size: 13px; pointer-events: none; }

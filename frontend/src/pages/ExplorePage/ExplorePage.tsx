@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import AppLayout from '../../layouts/AppLayout/AppLayout';
 import { Icon } from '../../components/Sidebar/Sidebar';
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { listRooms, searchRooms } from '../../api/rooms';
 import type { BookingRoom } from '../../api/rooms';
 import { ApiError } from '../../api/client';
@@ -19,6 +19,17 @@ function endTimeFor(startTime: string, durationMinutes: number) {
   const endMinutes = hours * 60 + minutes + durationMinutes;
   if (!Number.isFinite(endMinutes) || endMinutes >= 24 * 60) return null;
   return `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+}
+
+type Origin = { latitude: number; longitude: number };
+type SearchParams = {
+  date: string; startTime: string; durationMinutes: number; capacity: string;
+  locationMode: 'all' | 'near'; origin: Origin | null; radius: number;
+};
+
+function searchKeyFor(params: SearchParams) {
+  return JSON.stringify([params.date, params.startTime, params.durationMinutes, params.capacity,
+    params.locationMode, params.origin, params.radius]);
 }
 
 function RoomCard({ room, onView, selectedMinutes }: {
@@ -50,10 +61,13 @@ export default function ExplorePage() {
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [locationMode, setLocationMode] = useState<'all' | 'near'>('all');
   const [radius, setRadius] = useState(3);
-  const [origin, setOrigin] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [origin, setOrigin] = useState<Origin | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
-  const [searching, setSearching] = useState(false);
+  // Key of the availability search currently in flight (null when idle).
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const searchSeq = useRef(0);
+  const searchAbort = useRef<AbortController | null>(null);
   const [searched, setSearched] = useState<{ key: string; rooms: BookingRoom[]; error: string } | null>(null);
   const [q, setQ] = useState('');
   const [capacity, setCapacity] = useState('');
@@ -70,13 +84,23 @@ export default function ExplorePage() {
   const rooms = !loading && result ? result.rooms : [];
   const total = !loading && result ? result.total : 0;
   const error = !loading && result ? result.error : '';
-  const searchKey = JSON.stringify([date, startTime, durationMinutes, capacity, locationMode, origin, radius]);
-  const searchCurrent = searched?.key === searchKey;
+  const searchParams: SearchParams = { date, startTime, durationMinutes, capacity, locationMode, origin, radius };
+  const searchKey = searchKeyFor(searchParams);
+  const searching = pendingKey !== null;
+  // Search mode starts with the first availability search and keeps the map mounted from then on.
+  const inSearchMode = searched !== null || searching;
+  const searchPending = pendingKey === searchKey;
+  // Results are only "current" when they match every filter and no newer request for them is in flight.
+  const searchCurrent = searched?.key === searchKey && !searchPending;
   const endTime = endTimeFor(startTime, durationMinutes);
   const selectedMinutes = durationMinutes;
-  const displayRooms = searched ? (searchCurrent ? searched.rooms.filter((room) => room.name.toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi'))) : []) : rooms;
-  const displayError = searched ? (searchCurrent ? searched.error : '') : error;
-  const displayLoading = searched ? searching : loading;
+  const displayRooms = inSearchMode ? (searchCurrent && searched ? searched.rooms.filter((room) => room.name.toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi'))) : []) : rooms;
+  const displayError = inSearchMode ? (searchCurrent && searched ? searched.error : '') : error;
+  const displayLoading = inSearchMode ? searchPending : loading;
+  const mapStatus = searchPending
+    ? (locationMode === 'near' && origin ? 'Đang tìm phòng trống quanh vị trí đã chọn…' : 'Đang tìm phòng trống…')
+    : !searchCurrent ? 'Kết quả cũ đã được ẩn. Nhấn “Xem phòng trống” để cập nhật.'
+      : displayError ? 'Không tải được phòng trống cho vị trí này.' : undefined;
 
   function findNearby() {
     setLocationMode('near');
@@ -89,27 +113,63 @@ export default function ExplorePage() {
     );
   }
 
-  async function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const startAt = `${date}T${startTime}:00+07:00`;
-    const endAt = `${date}T${endTime}:00+07:00`;
-    if (!endTime || Date.parse(startAt) <= Date.now()) {
-      setSearched({ key: searchKey, rooms: [], error: 'Chọn khung giờ ở tương lai và kết thúc trong cùng ngày.' });
+  async function runSearch(params: SearchParams) {
+    const key = searchKeyFor(params);
+    // Any newer search (or validation failure) supersedes the one in flight.
+    searchAbort.current?.abort();
+    searchAbort.current = null;
+    const seq = ++searchSeq.current;
+    const end = endTimeFor(params.startTime, params.durationMinutes);
+    const startAt = `${params.date}T${params.startTime}:00+07:00`;
+    const endAt = `${params.date}T${end}:00+07:00`;
+    if (!end || Date.parse(startAt) <= Date.now()) {
+      setPendingKey(null);
+      setSearched({ key, rooms: [], error: 'Chọn khung giờ ở tương lai và kết thúc trong cùng ngày.' });
       return;
     }
-    if (locationMode === 'near' && !origin) {
-      setSearched({ key: searchKey, rooms: [], error: 'Chưa có vị trí. Cho phép truy cập vị trí hoặc chọn “Mọi địa điểm”.' });
+    if (params.locationMode === 'near' && !params.origin) {
+      setPendingKey(null);
+      setSearched({ key, rooms: [], error: 'Chưa có vị trí. Cho phép truy cập vị trí hoặc chọn “Mọi địa điểm”.' });
       return;
     }
-    setSearching(true);
+    const controller = new AbortController();
+    searchAbort.current = controller;
+    setPendingKey(key);
     try {
-      const response = await searchRooms({ startAt, endAt, minCapacity: capacity ? Number(capacity) : undefined,
-        ...(locationMode === 'near' && origin ? { ...origin, radius } : {}) });
-      setSearched({ key: searchKey, rooms: response.items, error: '' });
+      const response = await searchRooms({ startAt, endAt, minCapacity: params.capacity ? Number(params.capacity) : undefined,
+        ...(params.locationMode === 'near' && params.origin ? { ...params.origin, radius: params.radius } : {}) }, controller.signal);
+      if (seq !== searchSeq.current) return;
+      setSearched({ key, rooms: response.items, error: '' });
     } catch (cause) {
-      setSearched({ key: searchKey, rooms: [], error: cause instanceof ApiError ? cause.message : 'Không thể tìm phòng. Vui lòng thử lại.' });
-    } finally { setSearching(false); }
+      if (seq !== searchSeq.current) return;
+      setSearched({ key, rooms: [], error: cause instanceof ApiError ? cause.message : 'Không thể tìm phòng. Vui lòng thử lại.' });
+    } finally {
+      if (seq === searchSeq.current) { setPendingKey(null); searchAbort.current = null; }
+    }
   }
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void runSearch(searchParams);
+  }
+
+  function chooseOriginOnMap(point: Origin) {
+    setOrigin(point);
+    setLocationMode('near');
+    setLocationError('');
+    void runSearch({ ...searchParams, locationMode: 'near', origin: point });
+  }
+
+  function retryLoad() {
+    if (inSearchMode) void runSearch(searchParams);
+    else setRetry((value) => value + 1);
+  }
+
+  useEffect(() => {
+    const seq = searchSeq;
+    const abort = searchAbort;
+    return () => { seq.current += 1; abort.current?.abort(); };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -155,21 +215,23 @@ export default function ExplorePage() {
       {locationError && <p className="discovery-status" role="status">{locationError}</p>}
     </form>
     <section aria-labelledby="featured-rooms-title">
-      <div className="explore-section-heading"><div><h2 id="featured-rooms-title">{searched ? 'Kết quả tìm phòng' : 'Phòng họp nổi bật'}</h2><p>{displayLoading ? 'Đang tải phòng…' : `${searched ? displayRooms.length : total} không gian dành cho bạn`}</p></div><span className="explore-preview-label">Ảnh minh họa khi chưa có ảnh phòng</span></div>
-      {searched && !searchCurrent && <p role="status">Bộ lọc đã thay đổi. Nhấn “Tìm phòng trống” để cập nhật kết quả.</p>}
-      {displayError && <div className="explore-feedback" role="alert">{displayError} <button type="button" onClick={() => { setRetry((value) => value + 1); setSearched(null); }}>Thử lại</button></div>}
+      <div className="explore-section-heading"><div><h2 id="featured-rooms-title">{inSearchMode ? 'Kết quả tìm phòng' : 'Phòng họp nổi bật'}</h2><p>{displayLoading ? 'Đang tải phòng…' : `${inSearchMode ? displayRooms.length : total} không gian dành cho bạn`}</p></div><span className="explore-preview-label">Ảnh minh họa khi chưa có ảnh phòng</span></div>
+      {inSearchMode && !searchCurrent && !searchPending && <p role="status">Bộ lọc đã thay đổi. Nhấn “Xem phòng trống” để cập nhật kết quả.</p>}
+      {displayError && <div className="explore-feedback" role="alert">{displayError} <button type="button" onClick={retryLoad} disabled={searching}>Thử lại</button></div>}
       {displayLoading && <p role="status">Đang tải danh sách phòng…</p>}
-      {(!searched || searchCurrent) && !displayLoading && !displayError && displayRooms.length === 0 && <p role="status">Chưa có phòng phù hợp. Hãy đổi khung giờ, sức chứa hoặc bán kính.</p>}
-      {searched && searchCurrent && !displayError && <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}><RoomMap rooms={displayRooms} origin={origin} onChooseOrigin={(point) => { setOrigin(point); setLocationMode('near'); setLocationError(''); }} onSelectRoom={(id) => navigate(`/rooms/${id}?date=${date}&startTime=${startTime}&duration=${selectedMinutes}`)} /></Suspense>}
+      {(!inSearchMode || searchCurrent) && !displayLoading && !displayError && displayRooms.length === 0 && <p role="status">Chưa có phòng phù hợp. Hãy đổi khung giờ, sức chứa hoặc bán kính.</p>}
+      {inSearchMode && <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}><RoomMap rooms={displayRooms} origin={origin} loading={searchPending} status={mapStatus}
+        onChooseOrigin={chooseOriginOnMap}
+        onSelectRoom={(id) => navigate(`/rooms/${id}?date=${date}&startTime=${startTime}&duration=${selectedMinutes}`)} /></Suspense>}
       <div className="explore-grid">{displayRooms.map(room => (
   <RoomCard
     key={room.id}
     room={room}
-    selectedMinutes={searched && searchCurrent && !displayError ? selectedMinutes : undefined}
-    onView={(id) => navigate(searched && searchCurrent ? `/rooms/${id}?date=${date}&startTime=${startTime}&duration=${selectedMinutes}` : `/rooms/${id}`)}
+    selectedMinutes={searchCurrent && !displayError ? selectedMinutes : undefined}
+    onView={(id) => navigate(searchCurrent ? `/rooms/${id}?date=${date}&startTime=${startTime}&duration=${selectedMinutes}` : `/rooms/${id}`)}
   />
 ))}</div>
-      {!searched && !loading && !error && total > 12 && <nav className="explore-pagination" aria-label="Phân trang phòng">
+      {!inSearchMode && !loading && !error && total > 12 && <nav className="explore-pagination" aria-label="Phân trang phòng">
         <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Trang trước</button>
         <span>Trang {page} / {Math.ceil(total / 12)}</span>
         <button type="button" disabled={page * 12 >= total} onClick={() => setPage(page + 1)}>Trang sau</button>
