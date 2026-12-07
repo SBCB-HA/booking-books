@@ -1,27 +1,41 @@
-import { Link , useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AppLayout from '../../layouts/AppLayout/AppLayout';
 import { Icon } from '../../components/Sidebar/Sidebar';
-import { useEffect, useState } from 'react';
-import { listRooms } from '../../api/rooms';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { listRooms, searchRooms } from '../../api/rooms';
 import type { BookingRoom } from '../../api/rooms';
-import { BOOKING_PRICE_TIERS } from '../../data/booking-pricing';
+import { ApiError } from '../../api/client';
+import { todayVietnam } from '../../data/management-validation';
+import { BOOKING_DURATION_OPTIONS, BOOKING_PRICE_TIERS, calculateBookingAmount } from '../../data/booking-pricing';
 import type { RoomCardData } from '../../data/rooms';
 import './ExplorePage.css';
 
+const RoomMap = lazy(() => import('../../components/RoomMap/RoomMap'));
+const TIME_OPTIONS = Array.from({ length: 96 }, (_, index) =>
+  `${String(Math.floor(index / 4)).padStart(2, '0')}:${String((index % 4) * 15).padStart(2, '0')}`);
 
-function RoomCard({ room, onView }: {
+function endTimeFor(startTime: string, durationMinutes: number) {
+  const [hours, minutes] = startTime.split(':').map(Number);
+  const endMinutes = hours * 60 + minutes + durationMinutes;
+  if (!Number.isFinite(endMinutes) || endMinutes >= 24 * 60) return null;
+  return `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+}
+
+function RoomCard({ room, onView, selectedMinutes }: {
   room: RoomCardData;
   onView?: (id: string) => void;
+  selectedMinutes?: number;
 }) {
   return <article className="room-card">
     <div className="room-card-image"><img src={room.image} alt={`Không gian ${room.name}`} loading="lazy" /></div>
     <div className="room-card-body">
       <h3>{room.name}</h3>
       <p className="room-card-address"><Icon name="pin" size={15} />{room.address}</p>
+      {'distanceKm' in room && typeof room.distanceKm === 'number' && <p className="room-card-distance">Cách vị trí tìm kiếm {room.distanceKm.toFixed(1)} km (đường chim bay)</p>}
       <p className="room-card-capacity"><Icon name="users" size={16} />Tối đa {room.capacity} người</p>
       <div className="room-card-amenities">{room.amenities.map(item => <span key={item}>{item}</span>)}</div>
       <div className="room-card-bottom">
-        <p><span>Từ </span><strong>{new Intl.NumberFormat('vi-VN').format(BOOKING_PRICE_TIERS[0].amount)} ₫</strong><span> / lượt</span></p>
+        <p><span>{selectedMinutes ? 'Giá khung giờ ' : 'Từ '}</span><strong>{new Intl.NumberFormat('vi-VN').format(selectedMinutes ? calculateBookingAmount(selectedMinutes) : BOOKING_PRICE_TIERS[0].amount)} ₫</strong><span> / lượt</span></p>
         <button type="button" onClick={() => onView?.(room.id)} disabled={!onView}>Xem phòng</button>
       </div>
     </div>
@@ -31,6 +45,16 @@ function RoomCard({ room, onView }: {
 
 export default function ExplorePage() {
   const navigate = useNavigate();
+  const [date, setDate] = useState(() => new Date(Date.parse(`${todayVietnam()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10));
+  const [startTime, setStartTime] = useState('09:00');
+  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [locationMode, setLocationMode] = useState<'all' | 'near'>('all');
+  const [radius, setRadius] = useState(3);
+  const [origin, setOrigin] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState<{ key: string; rooms: BookingRoom[]; error: string } | null>(null);
   const [q, setQ] = useState('');
   const [capacity, setCapacity] = useState('');
   const [page, setPage] = useState(1);
@@ -46,6 +70,46 @@ export default function ExplorePage() {
   const rooms = !loading && result ? result.rooms : [];
   const total = !loading && result ? result.total : 0;
   const error = !loading && result ? result.error : '';
+  const searchKey = JSON.stringify([date, startTime, durationMinutes, capacity, locationMode, origin, radius]);
+  const searchCurrent = searched?.key === searchKey;
+  const endTime = endTimeFor(startTime, durationMinutes);
+  const selectedMinutes = durationMinutes;
+  const displayRooms = searched ? (searchCurrent ? searched.rooms.filter((room) => room.name.toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi'))) : []) : rooms;
+  const displayError = searched ? (searchCurrent ? searched.error : '') : error;
+  const displayLoading = searched ? searching : loading;
+
+  function findNearby() {
+    setLocationMode('near');
+    if (!navigator.geolocation) { setLocationError('Trình duyệt không hỗ trợ lấy vị trí. Bạn có thể chọn điểm trên bản đồ.'); return; }
+    setLocating(true); setLocationError('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => { setOrigin({ latitude: coords.latitude, longitude: coords.longitude }); setLocating(false); },
+      () => { setLocationError('Không lấy được vị trí. Chọn “Mọi địa điểm” để tìm theo giờ hoặc chọn điểm trên bản đồ.'); setLocating(false); },
+      { timeout: 10_000, maximumAge: 60_000 },
+    );
+  }
+
+  async function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const startAt = `${date}T${startTime}:00+07:00`;
+    const endAt = `${date}T${endTime}:00+07:00`;
+    if (!endTime || Date.parse(startAt) <= Date.now()) {
+      setSearched({ key: searchKey, rooms: [], error: 'Chọn khung giờ ở tương lai và kết thúc trong cùng ngày.' });
+      return;
+    }
+    if (locationMode === 'near' && !origin) {
+      setSearched({ key: searchKey, rooms: [], error: 'Chưa có vị trí. Cho phép truy cập vị trí hoặc chọn “Mọi địa điểm”.' });
+      return;
+    }
+    setSearching(true);
+    try {
+      const response = await searchRooms({ startAt, endAt, minCapacity: capacity ? Number(capacity) : undefined,
+        ...(locationMode === 'near' && origin ? { ...origin, radius } : {}) });
+      setSearched({ key: searchKey, rooms: response.items, error: '' });
+    } catch (cause) {
+      setSearched({ key: searchKey, rooms: [], error: cause instanceof ApiError ? cause.message : 'Không thể tìm phòng. Vui lòng thử lại.' });
+    } finally { setSearching(false); }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,27 +131,45 @@ export default function ExplorePage() {
 
   return <AppLayout><main className="explore-page">
     <header className="explore-heading">
-      <div><p className="explore-eyebrow">KHÔNG GIAN HỌP THEO GIỜ</p><h1>Tìm phòng họp phù hợp</h1>
-        <p className="explore-subtitle">Chọn một không gian vừa vặn — cho những cuộc gặp thật hiệu quả.</p></div>
+      <div><p className="explore-eyebrow">PHÒNG TRỐNG THEO LỊCH</p><h1>Tìm phòng theo giờ</h1>
+        <p className="explore-subtitle">Chọn thời gian và địa điểm để xem phòng có thể đặt ngay.</p></div>
       <Link className="explore-bookings-link" to="/bookings"><Icon name="calendar" size={16} />Lịch đặt của tôi</Link>
     </header>
-    <section className="explore-filters" aria-label="Tìm phòng họp">
-      <div className="explore-search"><Icon name="search" size={19} /><input type="search" aria-label="Tìm tên phòng" placeholder="Tìm theo tên phòng" value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} /></div>
-      <div className="explore-capacity"><Icon name="sliders" size={17} /><select aria-label="Sức chứa tối thiểu" value={capacity} onChange={(event) => { setCapacity(event.target.value); setPage(1); }}><option value="">Mọi sức chứa</option><option value="4">Từ 4 người</option><option value="8">Từ 8 người</option><option value="12">Từ 12 người</option></select><Icon name="chevron" size={16} /></div>
-    </section>
+    <form className="discovery-form" onSubmit={submitSearch} aria-label="Tìm phòng còn trống">
+      <div className="discovery-primary-fields">
+        <label className="discovery-field"><span><Icon name="calendar" size={16} />Ngày họp</span><input type="date" value={date} min={todayVietnam()} onChange={(event) => setDate(event.target.value)} required /></label>
+        <label className="discovery-field"><span><Icon name="pin" size={16} />Địa điểm</span><select value={locationMode} onChange={(event) => { if (event.target.value === 'near') findNearby(); else { setLocationMode('all'); setOrigin(null); setLocationError(''); } }}><option value="all">Mọi địa điểm</option><option value="near">Gần vị trí của tôi</option></select></label>
+        <label className="discovery-field"><span><Icon name="clock" size={16} />Bắt đầu lúc</span><select value={startTime} onChange={(event) => setStartTime(event.target.value)}>{TIME_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}</select></label>
+        <label className="discovery-field"><span><Icon name="clock" size={16} />Thời lượng</span><select value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))}>{BOOKING_DURATION_OPTIONS.map((option) => <option key={option.minutes} value={option.minutes}>{option.label}</option>)}</select></label>
+      </div>
+      <div className="discovery-secondary-fields">
+        <label className="discovery-field"><span>Tên phòng</span><div className="discovery-search-input"><Icon name="search" size={17} /><input type="search" placeholder="Ví dụ: Bamboo Room" value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} /></div></label>
+        <label className="discovery-field"><span><Icon name="sliders" size={16} />Sức chứa tối thiểu</span><select value={capacity} onChange={(event) => { setCapacity(event.target.value); setPage(1); }}><option value="">Mọi sức chứa</option><option value="4">Từ 4 người</option><option value="8">Từ 8 người</option><option value="12">Từ 12 người</option></select></label>
+      </div>
+      <div className="discovery-actions">
+        <div className="discovery-summary"><strong>{endTime ? `${startTime} – ${endTime}` : 'Khung giờ không hợp lệ'}</strong><span>Giờ Việt Nam · Kết quả cập nhật theo lịch đặt hiện tại</span></div>
+        {locationMode === 'near' && <div className="discovery-radius"><label htmlFor="discovery-radius">Bán kính</label><select id="discovery-radius" value={radius} onChange={(event) => setRadius(Number(event.target.value))}><option value="1">1 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button type="button" onClick={findNearby} disabled={locating}>{locating ? 'Đang lấy vị trí…' : 'Lấy lại vị trí'}</button></div>}
+        <button type="submit" className="discovery-submit" disabled={searching || locating}>{searching ? 'Đang tìm…' : 'Xem phòng trống'}</button>
+      </div>
+      {locationMode === 'near' && origin && <p className="discovery-status">Đã chọn vị trí tìm kiếm · <button type="button" onClick={() => { setOrigin(null); setLocationMode('all'); }}>Bỏ vị trí</button></p>}
+      {locationError && <p className="discovery-status" role="status">{locationError}</p>}
+    </form>
     <section aria-labelledby="featured-rooms-title">
-      <div className="explore-section-heading"><div><h2 id="featured-rooms-title">Phòng họp nổi bật</h2><p>{loading ? 'Đang tải phòng…' : `${total} không gian dành cho bạn`}</p></div><span className="explore-preview-label">Ảnh minh họa khi chưa có ảnh phòng</span></div>
-      {error && <div className="explore-feedback" role="alert">{error} <button type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button></div>}
-      {loading && <p role="status">Đang tải danh sách phòng…</p>}
-      {!loading && !error && rooms.length === 0 && <p role="status">Chưa có phòng phù hợp. Bạn có thể đổi bộ lọc hoặc thêm phòng từ backend.</p>}
-      <div className="explore-grid">{rooms.map(room => (
+      <div className="explore-section-heading"><div><h2 id="featured-rooms-title">{searched ? 'Kết quả tìm phòng' : 'Phòng họp nổi bật'}</h2><p>{displayLoading ? 'Đang tải phòng…' : `${searched ? displayRooms.length : total} không gian dành cho bạn`}</p></div><span className="explore-preview-label">Ảnh minh họa khi chưa có ảnh phòng</span></div>
+      {searched && !searchCurrent && <p role="status">Bộ lọc đã thay đổi. Nhấn “Tìm phòng trống” để cập nhật kết quả.</p>}
+      {displayError && <div className="explore-feedback" role="alert">{displayError} <button type="button" onClick={() => { setRetry((value) => value + 1); setSearched(null); }}>Thử lại</button></div>}
+      {displayLoading && <p role="status">Đang tải danh sách phòng…</p>}
+      {(!searched || searchCurrent) && !displayLoading && !displayError && displayRooms.length === 0 && <p role="status">Chưa có phòng phù hợp. Hãy đổi khung giờ, sức chứa hoặc bán kính.</p>}
+      {searched && searchCurrent && !displayError && <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}><RoomMap rooms={displayRooms} origin={origin} onChooseOrigin={(point) => { setOrigin(point); setLocationMode('near'); setLocationError(''); }} onSelectRoom={(id) => navigate(`/rooms/${id}?date=${date}&startTime=${startTime}&duration=${selectedMinutes}`)} /></Suspense>}
+      <div className="explore-grid">{displayRooms.map(room => (
   <RoomCard
     key={room.id}
     room={room}
-    onView={(id) => navigate(`/rooms/${id}`)}
+    selectedMinutes={searched && searchCurrent && !displayError ? selectedMinutes : undefined}
+    onView={(id) => navigate(searched && searchCurrent ? `/rooms/${id}?date=${date}&startTime=${startTime}&duration=${selectedMinutes}` : `/rooms/${id}`)}
   />
 ))}</div>
-      {!loading && !error && total > 12 && <nav className="explore-pagination" aria-label="Phân trang phòng">
+      {!searched && !loading && !error && total > 12 && <nav className="explore-pagination" aria-label="Phân trang phòng">
         <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Trang trước</button>
         <span>Trang {page} / {Math.ceil(total / 12)}</span>
         <button type="button" disabled={page * 12 >= total} onClick={() => setPage(page + 1)}>Trang sau</button>

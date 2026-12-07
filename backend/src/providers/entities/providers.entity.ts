@@ -1,9 +1,10 @@
 
-import { Entity, Column, CreateDateColumn, PrimaryColumn, UpdateDateColumn } from "typeorm";
+import { Check, Entity, Column, CreateDateColumn, PrimaryColumn, UpdateDateColumn } from "typeorm";
 
 
 
 @Entity('Providers')
+@Check('provider_coordinates_check', `("latitude" IS NULL AND "longitude" IS NULL) OR ("latitude" BETWEEN -90 AND 90 AND "longitude" BETWEEN -180 AND 180)`)
 export class Provider {
     @PrimaryColumn({ type: 'text' })
     id: string
@@ -21,6 +22,12 @@ export class Provider {
 
     @Column({ type: 'text' })
     address: string
+
+    @Column({ type: 'double precision', nullable: true })
+    latitude: number | null
+
+    @Column({ type: 'double precision', nullable: true })
+    longitude: number | null
 
     @Column({ type: 'boolean', default: true })
     isActive: boolean

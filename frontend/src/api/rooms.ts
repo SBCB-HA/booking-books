@@ -9,9 +9,22 @@ interface RoomResponse {
   imageUrl: string | null;
   openTime: string;
   closeTime: string;
+  address?: string;
+  providerName?: string;
+  providerId?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  distanceKm?: number | null;
 }
 
-export interface BookingRoom extends RoomCardData { illustrativeImages: boolean }
+export interface BookingRoom extends RoomCardData {
+  illustrativeImages: boolean;
+  providerId?: string;
+  providerName?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  distanceKm?: number | null;
+}
 
 function toRoom(room: RoomResponse): BookingRoom {
   const images = room.imageUrl ? [room.imageUrl] : previewRooms[0].images;
@@ -20,8 +33,31 @@ function toRoom(room: RoomResponse): BookingRoom {
     description: room.description || 'Thông tin phòng đang được cập nhật.',
     openTime: room.openTime.slice(0, 5), closeTime: room.closeTime.slice(0, 5),
     image: images[0], images, illustrativeImages: !room.imageUrl,
-    address: 'Địa chỉ đang cập nhật', amenities: [],
+    address: room.address || 'Địa chỉ đang cập nhật', amenities: [],
+    providerId: room.providerId, providerName: room.providerName,
+    latitude: room.latitude, longitude: room.longitude, distanceKm: room.distanceKm,
   };
+}
+
+export interface RoomSearchQuery {
+  startAt: string;
+  endAt: string;
+  minCapacity?: number;
+  latitude?: number;
+  longitude?: number;
+  radius?: number;
+}
+
+export async function searchRooms(query: RoomSearchQuery, signal?: AbortSignal) {
+  const params = new URLSearchParams({ startAt: query.startAt, endAt: query.endAt });
+  if (query.minCapacity) params.set('minCapacity', String(query.minCapacity));
+  if (query.latitude != null && query.longitude != null) {
+    params.set('latitude', String(query.latitude));
+    params.set('longitude', String(query.longitude));
+    params.set('radius', String(query.radius ?? 3));
+  }
+  const data = await apiRequest<{ items: RoomResponse[]; total: number }>(`/rooms/search?${params}`, { signal });
+  return { items: data.items.map(toRoom), total: data.total };
 }
 
 export async function listRooms(query: { q: string; minCapacity: string; page: number }, signal: AbortSignal) {

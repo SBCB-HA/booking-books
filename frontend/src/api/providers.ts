@@ -7,9 +7,14 @@ export interface ManagedProvider {
   phone: string;
   address: string;
   description: string | null;
+  latitude: number | null;
+  longitude: number | null;
   isActive: boolean;
 }
-export type ProviderInput = Pick<ManagedProvider, 'name' | 'email' | 'phone' | 'address' | 'description'>;
+export type ProviderInput = Pick<ManagedProvider, 'name' | 'email' | 'phone' | 'address' | 'description'> & {
+  latitude?: number | null;
+  longitude?: number | null;
+};
 
 export function listProviders(page: number, q: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ page: String(page), pageSize: '10', sortBy: 'name', sortOrder: 'asc' });

@@ -24,11 +24,18 @@ function at(daysFromToday, time) {
 }
 
 const providers = [
-  ['riverfront', 'Riverfront Office', 'Không gian họp hiện đại tại trung tâm thành phố.', 'riverfront@roomly.example', '0900000101', '25 Lê Lợi, Quận 1, TP.HCM'],
-  ['greenpoint', 'Greenpoint Tower', 'Không gian xanh dành cho đội nhóm và đối tác.', 'greenpoint@roomly.example', '0900000102', '50 Nguyễn Huệ, Quận 1, TP.HCM'],
-  ['midtown', 'Midtown Hub', 'Không gian linh hoạt cho gặp gỡ và workshop.', 'midtown@roomly.example', '0900000103', '120 Hai Bà Trưng, Quận 1, TP.HCM'],
-  ['lakeside', 'Lakeside Workspace', 'Phòng họp yên tĩnh, thoáng đãng.', 'lakeside@roomly.example', '0900000104', '35 Điện Biên Phủ, Bình Thạnh, TP.HCM'],
+  ['riverfront', 'Riverfront Office', 'Không gian họp hiện đại tại trung tâm thành phố.', 'riverfront@roomly.example', '0900000101', 'Quận Hoàn Kiếm, Hà Nội', 21.0285, 105.8542],
+  ['greenpoint', 'Greenpoint Tower', 'Không gian xanh dành cho đội nhóm và đối tác.', 'greenpoint@roomly.example', '0900000102', 'Quận Đống Đa, Hà Nội', 21.0130, 105.8326],
+  ['midtown', 'Midtown Hub', 'Không gian linh hoạt cho gặp gỡ và workshop.', 'midtown@roomly.example', '0900000103', 'Quận Cầu Giấy, Hà Nội', 21.0307, 105.8019],
+  ['lakeside', 'Lakeside Workspace', 'Phòng họp yên tĩnh, thoáng đãng.', 'lakeside@roomly.example', '0900000104', 'Quận Tây Hồ, Hà Nội', 21.0648, 105.8195],
 ];
+
+const previousDemoLocations = {
+  riverfront: ['25 Lê Lợi, Quận 1, TP.HCM', 10.7738, 106.6994],
+  greenpoint: ['50 Nguyễn Huệ, Quận 1, TP.HCM', 10.7767, 106.7025],
+  midtown: ['120 Hai Bà Trưng, Quận 1, TP.HCM', 10.7832, 106.6954],
+  lakeside: ['35 Điện Biên Phủ, Bình Thạnh, TP.HCM', 10.7982, 106.7063],
+};
 
 // Mỗi phòng dùng một ảnh riêng. Các URL đã được kiểm tra trả về image/jpeg.
 const photos = [
@@ -126,10 +133,19 @@ async function main() {
     }
     let providerCount = 0, roomCount = 0, bookingCount = 0, blockCount = 0;
 
-    for (const [key, name, description, email, phone, address] of providers) {
+    for (const [key, name, description, email, phone, address, latitude, longitude] of providers) {
       providerCount += await insert(client, 'Providers',
-        ['id', 'name', 'description', 'email', 'phone', 'address', 'isActive'],
-        [seedId(`provider:${key}`), name, description, email, phone, address, true]);
+        ['id', 'name', 'description', 'email', 'phone', 'address', 'latitude', 'longitude', 'isActive'],
+        [seedId(`provider:${key}`), name, description, email, phone, address, latitude, longitude, true]);
+      // Move only untouched demo locations to Hanoi; preserve manually edited Providers.
+      const [oldAddress, oldLatitude, oldLongitude] = previousDemoLocations[key];
+      await client.query(`UPDATE "Providers"
+        SET "address" = $2, "latitude" = $3, "longitude" = $4
+        WHERE id = $1 AND "address" = $5
+          AND (("latitude" IS NULL AND "longitude" IS NULL)
+            OR ("latitude" = $6 AND "longitude" = $7))`,
+        [seedId(`provider:${key}`), address, latitude, longitude,
+          oldAddress, oldLatitude, oldLongitude]);
     }
 
     for (const [index, [key, name, capacity, providerKey]] of rooms.entries()) {

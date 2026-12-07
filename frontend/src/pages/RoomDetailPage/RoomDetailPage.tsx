@@ -1,6 +1,6 @@
 import useRequestState from '../../hooks/useRequestState';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import AppLayout from '../../layouts/AppLayout/AppLayout';
 import { Icon } from '../../components/Sidebar/Sidebar';
 import { getRoom, getRoomAvailability, type BookingRoom } from '../../api/rooms';
@@ -8,6 +8,7 @@ import RoomAvailability from '../../components/RoomAvailability/RoomAvailability
 import useRoomAvailability from '../../hooks/useRoomAvailability';
 import { availabilityProblem } from '../../data/room-availability';
 import { todayVietnam } from '../../data/management-validation';
+import { googleMapsDirectionsUrl } from '../../data/map-directions';
 import { ApiError } from '../../api/client';
 import { createBooking, bookingErrorMessage, type BookingResult } from '../../api/bookings';
 import { validateBooking } from '../../data/booking-validation';
@@ -109,9 +110,13 @@ export default function RoomDetailPage() {
 }
 
 function RoomBookingPage({ room }: { room: BookingRoom }) {
-  const [bookingDate, setBookingDate] = useState(todayVietnam);
-  const [startTime, setStartTime] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [searchParams] = useSearchParams();
+  const suggestedDate = searchParams.get('date');
+  const suggestedTime = searchParams.get('startTime');
+  const suggestedDuration = Number(searchParams.get('duration'));
+  const [bookingDate, setBookingDate] = useState(() => suggestedDate && /^\d{4}-\d{2}-\d{2}$/.test(suggestedDate) ? suggestedDate : todayVietnam());
+  const [startTime, setStartTime] = useState(() => suggestedTime && /^([01]\d|2[0-3]):(00|15|30|45)$/.test(suggestedTime) ? suggestedTime : '');
+  const [durationMinutes, setDurationMinutes] = useState(() => BOOKING_DURATION_OPTIONS.some((option) => option.minutes === suggestedDuration) ? suggestedDuration : 60);
   const [guests, setGuests] = useState('1');
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
@@ -174,6 +179,10 @@ function RoomBookingPage({ room }: { room: BookingRoom }) {
             <header className="room-detail-heading">
               <h1>{room.name}</h1>
               <p className="room-detail-address"><Icon name="pin" size={18} />{room.address}</p>
+              {room.latitude != null && room.longitude != null && <a className="room-detail-directions"
+                href={googleMapsDirectionsUrl(room.latitude, room.longitude)} target="_blank" rel="noopener noreferrer">
+                Chỉ đường bằng Google Maps ↗
+              </a>}
             </header>
 
             <div className="room-detail-facts">

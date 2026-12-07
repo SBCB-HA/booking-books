@@ -13,12 +13,80 @@ import { Room } from './entities/room.entity/room.entity.js';
 import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { UpdateRoomDTO } from './dto/update-room.dto.js';
 import { QueryRoomDTO } from './dto/query-room.dto.js';
+import { SearchRoomDTO } from './dto/search-room.dto.js';
+import { distanceKm } from './distance.js';
 @Injectable()
 export class RoomsService {
   constructor(
     @InjectRepository(Room)
     private readonly rooms: Repository<Room>,
   ) { }
+
+  async searchAvailable(dto: SearchRoomDTO) {
+    const hasOffset = /(?:Z|[+-]\d{2}:\d{2})$/i;
+    const start = new Date(dto.startAt);
+    const end = new Date(dto.endAt);
+    if (!hasOffset.test(dto.startAt) || !hasOffset.test(dto.endAt)
+      || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+      throw new BadRequestException('Thời gian phải là ISO 8601 kèm múi giờ');
+    }
+    const durationMinutes = (end.getTime() - start.getTime()) / 60_000;
+    const vietnamTime = (value: Date) => new Date(value.getTime() + 7 * 60 * 60_000).toISOString();
+    const localStart = vietnamTime(start);
+    const localEnd = vietnamTime(end);
+
+    if (start.getTime() <= Date.now() || start.getTime() % 900_000 !== 0
+      || end.getTime() % 900_000 !== 0
+      || durationMinutes < 30 || durationMinutes > 720
+      || localStart.slice(0, 10) !== localEnd.slice(0, 10)) {
+      throw new BadRequestException('Khung giờ phải ở tương lai, cùng ngày Việt Nam, dài 30–720 phút và đúng bước 15 phút');
+    }
+    if ((dto.latitude == null) !== (dto.longitude == null)
+      || (dto.radius != null && dto.latitude == null)) {
+      throw new BadRequestException('Vị trí cần đủ latitude, longitude; bán kính chỉ dùng cùng vị trí');
+    }
+
+    const rooms = await this.rooms.createQueryBuilder('room')
+      .innerJoinAndSelect('room.provider', 'provider')
+      .where('room.isActive = true AND provider.isActive = true')
+      .andWhere('room.openTime <= CAST(:localStart AS time)', { localStart: localStart.slice(11, 19) })
+      .andWhere('room.closeTime >= CAST(:localEnd AS time)', { localEnd: localEnd.slice(11, 19) })
+      .andWhere(dto.minCapacity == null ? '1 = 1' : 'room.capacity >= :minCapacity', { minCapacity: dto.minCapacity })
+      .andWhere(`NOT EXISTS (
+        SELECT 1 FROM "Booking" booking
+        WHERE booking."roomId" = room.id
+          AND booking.status IN ('PENDING', 'CONFIRMED')
+          AND booking."startAt" < :endAt AND booking."endAt" > :startAt
+      )`)
+      .andWhere(`NOT EXISTS (
+        SELECT 1 FROM "RoomBlock" block
+        WHERE block."roomId" = room.id
+          AND block."startAt" < :endAt AND block."endAt" > :startAt
+      )`)
+      .setParameters({ startAt: start, endAt: end })
+      .orderBy('room.name', 'ASC')
+      .getMany();
+
+    const items: Array<ReturnType<RoomsService['toResponse']> & {
+      providerName: string; address: string; latitude: number | null;
+      longitude: number | null; distanceKm: number | null;
+    }> = [];
+    for (const room of rooms) {
+      const provider = room.provider;
+      const location = { latitude: provider.latitude, longitude: provider.longitude };
+      if (dto.latitude == null) {
+        items.push({ ...this.toResponse(room), providerName: provider.name, address: provider.address, ...location, distanceKm: null });
+        continue;
+      }
+      if (provider.latitude == null || provider.longitude == null) continue;
+      const distance = distanceKm(dto.latitude, dto.longitude!, provider.latitude, provider.longitude);
+      if (distance > (dto.radius ?? 3)) continue;
+      items.push({ ...this.toResponse(room), providerName: provider.name, address: provider.address,
+        ...location, distanceKm: Math.round(distance * 100) / 100 });
+    }
+    if (dto.latitude != null) items.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0) || a.name.localeCompare(b.name));
+    return { items, total: items.length };
+  }
 
   async findAll(query: QueryRoomDTO, includeInactive = false) {
     const qb = this.rooms
@@ -85,13 +153,17 @@ export class RoomsService {
         isActive: true,
         provider: { isActive: true },
       },
+      relations: { provider: true },
     });
 
     if (!room) {
       throw new NotFoundException('Không tìm thấy phòng');
     }
 
-    return this.toResponse(room);
+    return { ...this.toResponse(room), address: room.provider?.address ?? null,
+      providerName: room.provider?.name ?? null,
+      latitude: room.provider?.latitude ?? null,
+      longitude: room.provider?.longitude ?? null };
   }
 
   async createRoom(dto: CreateRoomDTO) {

@@ -1,5 +1,5 @@
-import { Transform } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsEmail, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class CreateProviderDTO {
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
@@ -30,4 +30,10 @@ export class CreateProviderDTO {
   @IsNotEmpty()
   @MaxLength(300)
   address!: string;
+
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-90) @Max(90)
+  latitude?: number;
+
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-180) @Max(180)
+  longitude?: number;
 }

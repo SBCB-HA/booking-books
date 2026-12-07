@@ -33,6 +33,7 @@ import { CreateRoomDTO } from './dto/create-room.dto.js';
 import { UpdateRoomDTO } from './dto/update-room.dto.js';
 import { QueryRoomDTO } from './dto/query-room.dto.js';
 import { RoomAvailabilityQueryDTO } from './dto/room-availability-query.dto.js';
+import { SearchRoomDTO } from './dto/search-room.dto.js';
 import { Roles } from '../auth/decorators/role-decorators.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles/roles.guard.js';
@@ -186,6 +187,20 @@ export class RoomsController {
   @ApiForbiddenResponse({ description: 'Chỉ STAFF hoặc ADMIN' })
   findForManagement(@Query() query: QueryRoomDTO) {
     return this.roomsService.findForManagement(query);
+  }
+
+  @Get('search')
+  @ApiOperation({ summary: 'Tìm phòng trống theo khung giờ và vị trí tùy chọn' })
+  @ApiQuery({ name: 'startAt', required: true, description: 'ISO 8601 có múi giờ, ví dụ 2026-12-08T09:00:00+07:00' })
+  @ApiQuery({ name: 'endAt', required: true, description: 'ISO 8601 có múi giờ' })
+  @ApiQuery({ name: 'minCapacity', required: false, type: Number })
+  @ApiQuery({ name: 'latitude', required: false, type: Number })
+  @ApiQuery({ name: 'longitude', required: false, type: Number })
+  @ApiQuery({ name: 'radius', required: false, type: Number, description: 'Bán kính km; mặc định 3 khi có tọa độ' })
+  @ApiOkResponse({ description: 'Danh sách phòng trống; distanceKm là khoảng cách đường chim bay' })
+  @ApiBadRequestResponse({ description: 'Khung giờ hoặc vị trí không hợp lệ' })
+  search(@Query() query: SearchRoomDTO) {
+    return this.roomsService.searchAvailable(query);
   }
 
   @Get(':id/availability')

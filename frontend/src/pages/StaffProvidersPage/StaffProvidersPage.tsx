@@ -85,7 +85,7 @@ function ProvidersContent() {
       : !items.length ? <p className="staff-table-state">{query ? 'Không tìm thấy nhà cung cấp phù hợp.' : 'Chưa có nhà cung cấp hoạt động. Thêm nhà cung cấp trước khi tạo phòng.'}</p>
       : <><p className="providers-count">{total} nhà cung cấp đang hoạt động</p><div className="providers-grid">{items.map(provider => <article className="provider-card" key={provider.id}>
         <header><span className="provider-symbol"><Icon name="building" size={23} /></span><h2>{provider.name}</h2></header>
-        <dl><div><dt>Email</dt><dd>{provider.email}</dd></div><div><dt>Điện thoại</dt><dd>{provider.phone}</dd></div><div><dt>Địa chỉ</dt><dd>{provider.address}</dd></div></dl>
+        <dl><div><dt>Email</dt><dd>{provider.email}</dd></div><div><dt>Điện thoại</dt><dd>{provider.phone}</dd></div><div><dt>Địa chỉ</dt><dd>{provider.address}</dd></div><div><dt>Bản đồ</dt><dd>{provider.latitude != null && provider.longitude != null ? 'Đã có tọa độ' : 'Chưa có tọa độ'}</dd></div></dl>
         <p className="provider-description">{provider.description || 'Chưa có mô tả.'}</p>
         <footer><button type="button" className="staff-secondary" onClick={() => setEditing({ provider })}>Sửa thông tin</button><button type="button" className="provider-stop" onClick={() => { setRemoving(provider); setDeleteError(''); }}>Ngừng hoạt động</button></footer>
       </article>)}</div></>}
@@ -101,14 +101,23 @@ function ProvidersContent() {
 
 function ProviderForm({ provider, onClose, onSaved, onDenied }: { provider: ManagedProvider | null; onClose: () => void; onSaved: (provider: ManagedProvider) => void; onDenied: (cause: unknown) => void }) {
   const [draft, setDraft] = useState<ProviderInput>({ name: provider?.name || '', email: provider?.email || '', phone: provider?.phone || '', address: provider?.address || '', description: provider?.description || '' });
+  const [latitude, setLatitude] = useState(provider?.latitude?.toString() ?? '');
+  const [longitude, setLongitude] = useState(provider?.longitude?.toString() ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   function change(field: keyof ProviderInput, value: string) { setDraft(old => ({ ...old, [field]: value })); }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const input = { name: draft.name.trim(), email: draft.email.trim().toLowerCase(), phone: draft.phone.trim(), address: draft.address.trim(), description: draft.description?.trim() || null };
+    const input: ProviderInput = { name: draft.name.trim(), email: draft.email.trim().toLowerCase(), phone: draft.phone.trim(), address: draft.address.trim(), description: draft.description?.trim() || null };
     if (!input.name || !input.email || !input.phone || !input.address) { setError('Vui lòng điền đủ tên, email, số điện thoại và địa chỉ.'); return; }
+    if (Boolean(latitude.trim()) !== Boolean(longitude.trim())) { setError('Nhập đủ cả vĩ độ và kinh độ, hoặc để trống cả hai.'); return; }
+    input.latitude = latitude.trim() ? Number(latitude) : null;
+    input.longitude = longitude.trim() ? Number(longitude) : null;
+    if (input.latitude != null && (!Number.isFinite(input.latitude) || input.latitude < -90 || input.latitude > 90)
+      || input.longitude != null && (!Number.isFinite(input.longitude) || input.longitude < -180 || input.longitude > 180)) {
+      setError('Vĩ độ phải từ -90 đến 90, kinh độ từ -180 đến 180.'); return;
+    }
     setSaving(true); setError('');
     try { onSaved(provider ? await updateProvider(provider.id, input) : await createProvider(input)); }
     catch (cause) { onDenied(cause); setError(managementError(cause)); }
@@ -120,8 +129,10 @@ function ProviderForm({ provider, onClose, onSaved, onDenied }: { provider: Mana
       <div className="management-field"><label htmlFor="provider-email">Email liên hệ</label><input id="provider-email" required type="email" maxLength={254} value={draft.email} onChange={event => change('email', event.target.value)} placeholder="contact@example.com" /></div>
       <div className="management-field"><label htmlFor="provider-phone">Số điện thoại</label><input id="provider-phone" required type="tel" maxLength={20} value={draft.phone} onChange={event => change('phone', event.target.value)} /></div>
       <div className="management-field"><label htmlFor="provider-address">Địa chỉ</label><input id="provider-address" required maxLength={300} value={draft.address} onChange={event => change('address', event.target.value)} /></div>
+      <div className="management-field"><label htmlFor="provider-latitude">Vĩ độ (không bắt buộc)</label><input id="provider-latitude" type="number" step="any" min="-90" max="90" value={latitude} onChange={event => setLatitude(event.target.value)} placeholder="10.7738" /></div>
+      <div className="management-field"><label htmlFor="provider-longitude">Kinh độ (không bắt buộc)</label><input id="provider-longitude" type="number" step="any" min="-180" max="180" value={longitude} onChange={event => setLongitude(event.target.value)} placeholder="106.6994" /></div>
       <div className="management-field"><label htmlFor="provider-description">Mô tả (không bắt buộc)</label><textarea id="provider-description" rows={3} maxLength={2000} value={draft.description || ''} onChange={event => change('description', event.target.value)} /></div>
-      <p className="management-small">Email và số điện thoại là thông tin liên hệ công khai. Mỗi nhà cung cấp cần email và số điện thoại riêng.</p>
+      <p className="management-small">Nhập cả hai tọa độ để địa điểm hiện trên bản đồ và trong tìm kiếm gần bạn. Email và số điện thoại là thông tin liên hệ công khai.</p>
     </fieldset>{error && <p className="staff-action-error" role="alert">{error}</p>}
       <footer><button type="button" className="staff-secondary" disabled={saving} onClick={onClose}>Quay lại</button><button type="submit" className="staff-primary" disabled={saving}>{saving ? 'Đang lưu…' : provider ? 'Lưu thay đổi' : 'Tạo nhà cung cấp'}</button></footer>
     </form>

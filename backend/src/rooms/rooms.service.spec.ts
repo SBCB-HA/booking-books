@@ -294,6 +294,10 @@ describe('RoomsService', () => {
 
       room.provider = Object.assign(new Provider(), {
         id: 'provider-1',
+        name: 'Riverfront Office',
+        address: '25 Lê Lợi, TP.HCM',
+        latitude: 21.0285,
+        longitude: 105.8542,
         email: 'private@example.com',
       });
 
@@ -307,11 +311,15 @@ describe('RoomsService', () => {
           isActive: true,
           provider: { isActive: true },
         },
+        relations: { provider: true },
       });
 
       expect(result.id).toBe('room-1');
       expect(result).not.toHaveProperty('pricePerHour');
       expect(result.name).toBe('Phòng họp A');
+      expect(result.address).toBe('25 Lê Lợi, TP.HCM');
+      expect(result.latitude).toBe(21.0285);
+      expect(result.longitude).toBe(105.8542);
       expect(result).not.toHaveProperty('provider');
     });
 

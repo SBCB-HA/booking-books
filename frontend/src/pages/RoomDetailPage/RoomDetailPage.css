@@ -9,6 +9,7 @@
 .room-detail-heading h1 { margin: 0 0 5px; font-size: 28px; font-weight: 700; letter-spacing: -.7px; line-height: 1.3; }
 .room-detail-address { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: #71829b; font-size: 13px; }
 .room-detail-address svg { flex-shrink: 0; margin-top: 2px; }
+.room-detail-directions { display: inline-block; margin-top: 10px; color: #23634f; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .room-detail-facts { display: flex; flex-wrap: wrap; gap: 12px 23px; padding: 17px 0; margin-top: 20px; border-block: 1px solid var(--line); }
 .room-detail-facts > span { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
 .room-detail-section { padding: 21px 0; border-bottom: 1px solid var(--line); }

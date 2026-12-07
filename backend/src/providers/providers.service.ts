@@ -64,6 +64,9 @@ export class ProvidersService {
     }
 
     async createProvider(dto: CreateProviderDTO) {
+        if ((dto.latitude == null) !== (dto.longitude == null)) {
+            throw new BadRequestException('Cần cung cấp cả latitude và longitude');
+        }
         const email = dto.email.trim().toLowerCase();
         const phone = dto.phone.trim();
 
@@ -78,6 +81,8 @@ export class ProvidersService {
             phone,
             description: dto.description,
             address: dto.address,
+            ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
+            ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
             isActive: true,
         });
 
@@ -95,6 +100,8 @@ export class ProvidersService {
             phone: dto.phone?.trim(),
             description: dto.description,
             address: dto.address,
+            latitude: dto.latitude,
+            longitude: dto.longitude,
         };
 
         if (!Object.values(changes).some((value) => value !== undefined)) {
@@ -121,6 +128,12 @@ export class ProvidersService {
 
                 if (!existing) {
                     throw new NotFoundException(NOT_FOUND);
+                }
+
+                const nextLatitude = dto.latitude === undefined ? existing.latitude : dto.latitude;
+                const nextLongitude = dto.longitude === undefined ? existing.longitude : dto.longitude;
+                if ((nextLatitude == null) !== (nextLongitude == null)) {
+                    throw new BadRequestException('Cần cung cấp cả latitude và longitude');
                 }
 
                 if (changes.email !== undefined) {

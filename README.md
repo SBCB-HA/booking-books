@@ -2,6 +2,8 @@
 
 Roomly is a web application that lets customers find meeting rooms, check availability, and book time slots. Staff manage providers, rooms, room blocks, and booking requests.
 
+**Product focus:** find an available meeting room for a chosen time range, then see nearby locations on a map. Search is a live snapshot; the booking API checks again and PostgreSQL's exclusion constraint prevents overlapping active bookings.
+
 ## Project documentation
 
 - [Roomly software specification (Word)](docs/roomly-dac-ta-phan-mem.docx): business rules, roles, data dictionary, algorithms, APIs, error codes, unit tests, and current scope.
@@ -19,6 +21,12 @@ This README summarizes how to run the system and what it currently supports. The
 | CUSTOMER | Register, log in, find and view rooms, create bookings, view their own booking history, preview cancellation fees, and cancel when permitted. |
 | STAFF | View and process bookings; manage providers, rooms, and room blocks. |
 | ADMIN | Access the same management features as STAFF. |
+
+### Room discovery by time and location
+
+On the room exploration page, choose a date, start time, duration, and minimum capacity. `GET /rooms/search` returns only active rooms from active providers that cover the full time range and have no overlapping `PENDING`/`CONFIRMED` booking or RoomBlock. Adjacent intervals are allowed. The map and room list use the same response. With permission, **Near me** filters to a 1, 3, or 5 km radius and sorts by straight-line distance; clicking the map can set a manual search point. STAFF/ADMIN can enter optional latitude and longitude together in the Provider form; locations without coordinates remain in time-only results but do not appear as map markers or nearby results. The map uses OpenStreetMap tiles with attribution; [its tile policy](https://operations.osmfoundation.org/policies/tiles/) applies. Demo coordinates are approximate and are not verified venue locations.
+
+Search does not reserve a room. Another customer can book before the searcher submits; the booking API will then return HTTP 409. The displayed price follows the shared duration tiers, not an hourly rate.
 
 A new booking starts in `PENDING` status and reserves its time slot. STAFF or ADMIN can confirm it as `CONFIRMED`, reject it as `REJECTED` with a reason, or cancel it as `CANCELLED` according to the rules. Before confirmation, the backend checks the room and provider status, capacity, opening hours, and room blocks again. `REJECTED` and `CANCELLED` bookings no longer reserve a time slot. Each booking belongs to one room; a customer can have multiple bookings.
 
@@ -105,7 +113,7 @@ To grant ADMIN instead, use `SET role = 'ADMIN'` for the registered account. Ent
 
 ### Demo data
 
-When you run `docker compose up --build -d`, the `seed` service runs automatically after migration and before the backend. It adds 4 providers, 20 rooms (19 active), and 2 shared RoomBlocks. New and existing users therefore see the same room list; **you do not need to create a CUSTOMER first or reseed on every login**. The script does not create accounts or change roles, and it refuses to run when `NODE_ENV=production`.
+When you run `docker compose up --build -d`, the `seed` service runs automatically after migration and before the backend. It adds 4 providers with approximate district-center coordinates in Hanoi, 20 rooms (19 active), and 2 shared RoomBlocks. New and existing users therefore see the same room list; **you do not need to create a CUSTOMER first or reseed on every login**. The script does not create accounts or change roles, and it refuses to run when `NODE_ENV=production`.
 
 You can check or rerun it manually. Demo records have fixed IDs, so rerunning the script does not create duplicates:
 

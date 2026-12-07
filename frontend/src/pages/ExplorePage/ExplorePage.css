@@ -4,13 +4,30 @@
 .explore-subtitle { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.7; }
 .explore-bookings-link { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 9px 13px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px #1018280a; font-size: 13px; white-space: nowrap; }
 .explore-bookings-link:hover { background: #f8f9fb; }
-.explore-filters { display: grid; grid-template-columns: 1fr 218px; gap: 12px; margin: 36px 0 38px; }
-.explore-search, .explore-capacity { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 13px; border: 1px solid var(--line); border-radius: 8px; background: white; color: #81909d; }
-.explore-search { box-shadow: 0 1px 3px #1018280a; }
-.explore-search input { min-width: 0; width: 100%; padding: 12px 0; border: 0; background: transparent; color: var(--ink); font-size: 14px; }
-.explore-search input::placeholder { color: #82909e; }
-.explore-capacity select { width: 100%; min-width: 0; border: 0; appearance: none; background: white; color: #344154; padding: 12px 0; font-size: 14px; }
-.explore-capacity svg { flex-shrink: 0; }
+.discovery-form { display: grid; gap: 21px; margin: 0 0 36px; padding: 28px 0 25px; border-bottom: 1px solid var(--line); }
+.discovery-primary-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.discovery-secondary-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.discovery-field { display: grid; min-width: 0; gap: 8px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.discovery-field > span { display: inline-flex; align-items: center; gap: 8px; }
+.discovery-field > input, .discovery-field > select, .discovery-search-input { width: 100%; min-width: 0; height: 46px; border: 1px solid var(--line); border-radius: 9px; background: white; box-shadow: 0 1px 2px #1018280a; color: var(--ink); font: inherit; }
+.discovery-field > input, .discovery-field > select { padding: 0 13px; }
+.discovery-field > input:focus, .discovery-field > select:focus, .discovery-search-input:focus-within { outline: 2px solid #8dc4ac; outline-offset: 1px; }
+.discovery-search-input { display: flex; align-items: center; gap: 9px; padding: 0 13px; color: #71839a; }
+.discovery-search-input input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; }
+.discovery-search-input input::placeholder { color: #82909e; font-weight: 400; }
+.discovery-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.discovery-summary { display: grid; gap: 3px; margin-right: auto; }
+.discovery-summary strong { font-size: 14px; font-weight: 600; }
+.discovery-summary span { color: var(--muted); font-size: 12px; }
+.discovery-radius { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.discovery-radius select, .discovery-radius button { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); font: inherit; }
+.discovery-radius button { cursor: pointer; }
+.discovery-submit { min-height: 42px; padding: 8px 19px; border: 1px solid #1e5748; border-radius: 8px; background: #1e5748; color: white; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.discovery-submit:hover { background: #174638; }
+.discovery-form button:disabled { opacity: .55; cursor: not-allowed; }
+.discovery-status { margin: -6px 0 0; color: var(--muted); font-size: 12px; }
+.discovery-status button { border: 0; background: transparent; color: #1e5748; text-decoration: underline; cursor: pointer; }
+.room-card-distance { margin: -8px 0 12px; color: #1e5748; font-size: 12px; }
 .explore-section-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
 .explore-section-heading h2 { font-size: 20px; letter-spacing: -.4px; margin: 0 0 7px; font-weight: 600;  line-height: 1.4;}
 .explore-section-heading p { margin: 0; color: var(--muted); font-size: 13px; }
@@ -18,8 +35,9 @@
 .explore-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
 @media (max-width: 1180px) { .explore-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1600px) { .explore-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 800px) { .explore-filters { grid-template-columns: 1fr; gap: 10px; } }
-@media (max-width: 480px) { .explore-grid { grid-template-columns: 1fr; gap: 20px; } .explore-heading h1 { font-size: 29px; } .explore-filters { margin: 26px 0 30px; } }
+@media (max-width: 1100px) { .discovery-primary-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .discovery-primary-fields, .discovery-secondary-fields { grid-template-columns: 1fr; } .discovery-actions { align-items: stretch; } .discovery-summary, .discovery-submit { width: 100%; } }
+@media (max-width: 480px) { .explore-grid { grid-template-columns: 1fr; gap: 20px; } .explore-heading h1 { font-size: 29px; } }
 
 .room-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: white; }
 .room-card-image { aspect-ratio: 1.46; overflow: hidden; background: #e8ebe8; }

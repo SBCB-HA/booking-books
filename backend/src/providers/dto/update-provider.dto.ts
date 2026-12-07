@@ -1,10 +1,11 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
+  IsNumber, Min, Max,
   ValidateIf,
 } from 'class-validator';
 
@@ -51,4 +52,10 @@ export class UpdateProviderDTO {
   @IsNotEmpty()
   @MaxLength(300)
   address?: string;
+
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-90) @Max(90)
+  latitude?: number | null;
+
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-180) @Max(180)
+  longitude?: number | null;
 }
