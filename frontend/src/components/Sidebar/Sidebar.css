@@ -13,6 +13,7 @@
 .sidebar-bottom { margin-top: auto; padding-top: 36px; }
 .sidebar-hint { display: flex; align-items: center; gap: 9px; border-top: 1px solid var(--line); padding: 20px 8px 8px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
 .sidebar-footer { margin: 23px 0 0; padding: 18px 12px 0; border-top: 1px solid var(--line); color: #86909c; font-size: 12px; }
+.sidebar-disclosure { margin: 6px 0 0; padding: 0 12px; color: #86909c; font-size: 11px; line-height: 1.4; }
 @media (max-width: 1000px) { .sidebar { width: 208px; padding-inline: 16px; } }
 @media (max-width: 700px) {
   .sidebar { position: static; width: 100%; height: auto; padding: 18px 20px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -22,6 +23,7 @@
   .sidebar-link { min-height: 44px; padding-inline: 10px; font-size: 13px; }
   .sidebar-bottom { padding-top: 8px; }
   .sidebar-bottom .sidebar-link { width: fit-content; }
+  .sidebar-disclosure { margin-top: 8px; padding: 0; }
 }
 .sidebar-account {
   padding: 10px 0;

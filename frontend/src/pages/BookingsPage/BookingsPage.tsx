@@ -7,7 +7,6 @@ import CancelBookingDialog from '../../components/CancelBookingDialog/CancelBook
 import { ApiError } from '../../api/client';
 import { listMyBookings, type MyBooking, type BookingStatus } from '../../api/bookings';
 import { getRoom } from '../../api/rooms';
-import { DEMO_NOTICE } from '../../data/demo-notice';
 import './BookingsPage.css';
 
 const statuses: Record<BookingStatus, string> = {
@@ -94,7 +93,7 @@ export default function BookingsPage() {
   }, [status, sort, page, refresh, setBookings, setTotal, setRoomNames, setError, setAuthStatus, setLoading]);
 
   return <AppLayout><main className="bookings-page">
-    <header className="bookings-heading"><div><p className="bookings-eyebrow">NHỮNG CUỘC HẸN CỦA BẠN</p><h1>Lịch đặt của tôi</h1><p>Theo dõi thời gian, chi phí và trạng thái đặt phòng.</p><p className="bookings-demo" role="note">{DEMO_NOTICE}</p></div><Link className="bookings-primary" to="/rooms">Khám phá phòng</Link></header>
+    <header className="bookings-heading"><div><p className="bookings-eyebrow">NHỮNG CUỘC HẸN CỦA BẠN</p><h1>Lịch đặt của tôi</h1><p>Theo dõi thời gian, chi phí và trạng thái đặt phòng.</p></div><Link className="bookings-primary" to="/rooms">Khám phá phòng</Link></header>
     <section className="bookings-toolbar" aria-label="Lọc lịch đặt">
       <label>Trạng thái<select value={status} onChange={(event) => { setStatus(event.target.value as BookingStatus | ''); setPage(1); }}><option value="">Tất cả trạng thái</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Sắp xếp<select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}><option value="createdAt:desc">Đặt gần đây nhất</option><option value="startAt:asc">Ngày sử dụng tăng dần</option><option value="startAt:desc">Ngày sử dụng giảm dần</option><option value="totalAmount:desc">Tổng tiền cao nhất</option></select></label>

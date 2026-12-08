@@ -49,4 +49,3 @@
 .bookings-notice { padding: 15px 18px; margin: 24px 0 0; border: 1px solid #cfdfd3; border-radius: 9px; background: #edf5ef; color: #386a4c; font-size: .9375rem; line-height: 1.8; }
 @media (max-width: 480px) { .booking-card-actions { width: 100%; }.booking-card-actions > a, .booking-card-actions > button { flex: 1; text-align: center; padding-inline: 10px; } }
 
-.bookings-demo { margin: 8px 0 0; color: #8a5a00; font-size: 12px; }

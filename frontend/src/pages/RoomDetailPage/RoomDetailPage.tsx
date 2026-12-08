@@ -9,7 +9,6 @@ import useRoomAvailability from '../../hooks/useRoomAvailability';
 import { availabilityProblem } from '../../data/room-availability';
 import { todayVietnam } from '../../data/management-validation';
 import { googleMapsDirectionsUrl } from '../../data/map-directions';
-import { DEMO_NOTICE } from '../../data/demo-notice';
 import { ApiError } from '../../api/client';
 import { createBooking, bookingErrorMessage, type BookingResult } from '../../api/bookings';
 import { validateBooking } from '../../data/booking-validation';
@@ -186,7 +185,6 @@ function RoomBookingPage({ room }: { room: BookingRoom }) {
                 href={googleMapsDirectionsUrl(directions)} target="_blank" rel="noopener noreferrer">
                 Chỉ đường bằng Google Maps ↗
               </a>}
-              <p className="room-detail-demo" role="note">{DEMO_NOTICE}</p>
             </header>
 
             <div className="room-detail-facts">

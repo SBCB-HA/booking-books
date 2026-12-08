@@ -248,7 +248,7 @@ describe('RoomMap', () => {
     const link = first.getByRole('link', { name: /Chỉ đường bằng Google Maps/ });
     expect(new URL(link.getAttribute('href') ?? '').searchParams.get('destination')).toBe('Cơ sở p1, p1 Tràng Tiền, Hà Nội');
     expect(link.getAttribute('href')).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=/);
-    expect(first.getByText('Dữ liệu demo – Không hỗ trợ đặt chỗ thực tế')).toBeInTheDocument();
+    expect(first.queryByText(/Dữ liệu demo/)).not.toBeInTheDocument();
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });

@@ -3,7 +3,6 @@ import { latLng, type LeafletMouseEvent } from 'leaflet';
 import { CircleMarker, MapContainer, Pane, Popup, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import { directionsTarget, type BookingRoom } from '../../api/rooms';
 import { googleMapsDirectionsUrl } from '../../data/map-directions';
-import { DEMO_NOTICE } from '../../data/demo-notice';
 import { isMapBackgroundClick } from './map-click';
 import 'leaflet/dist/leaflet.css';
 import './RoomMap.css';
@@ -134,7 +133,6 @@ export default function RoomMap({ rooms, origin, onChooseOrigin, onSelectRoom, l
             {place.address && place.address !== place.name && <p className="room-map-address">{place.address}</p>}
             <p className="room-map-count">{place.rooms.length} phòng còn trống</p>
             {place.rooms.map((room) => <button className="room-map-room" key={room.id} type="button" onClick={() => onSelectRoom(room.id)}>{room.name} · Xem phòng</button>)}
-            <p className="room-map-demo">{DEMO_NOTICE}</p>
             <a className="room-map-directions" href={googleMapsDirectionsUrl(directionsTarget(place) ?? place)} target="_blank" rel="noopener noreferrer">Chỉ đường bằng Google Maps ↗</a>
           </Popup>
         </CircleMarker>)}

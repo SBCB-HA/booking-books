@@ -41,6 +41,7 @@ import './Sidebar.css';
 import { API_BASE_URL } from '../../api/client';
 import { isStaff } from '../../api/auth';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { SITE_DISCLOSURE } from '../../data/site-disclosure';
 export default function Sidebar() {
   const navigate = useNavigate();
   const [user, setUser] = useState<CurrentUser | null>(null);
@@ -255,6 +256,7 @@ async function handleLogout() {
         <p className="sidebar-footer">
           Roomly · Không gian gặp gỡ
         </p>
+        <p className="sidebar-disclosure">{SITE_DISCLOSURE}</p>
       </div>
     </aside>
   );

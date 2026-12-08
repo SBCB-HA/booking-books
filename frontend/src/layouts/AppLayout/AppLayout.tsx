@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import Sidebar, { Icon } from '../../components/Sidebar/Sidebar';
+import { SITE_DISCLOSURE } from '../../data/site-disclosure';
 import './AppLayout.css';
 
 export default function AppLayout({ children, variant = 'default' }: {
@@ -26,7 +27,7 @@ export default function AppLayout({ children, variant = 'default' }: {
         <div className="auth-main">
           <Link to="/rooms" className="auth-back">Về khám phá phòng</Link>
           <div className="auth-form-container">{children}</div>
-          <p className="auth-footer">Roomly · Không gian gặp gỡ</p>
+          <p className="auth-footer">Roomly · Không gian gặp gỡ · {SITE_DISCLOSURE}</p>
         </div>
       </div>
     );

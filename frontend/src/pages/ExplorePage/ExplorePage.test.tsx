@@ -106,9 +106,10 @@ beforeEach(() => {
 });
 
 describe('ExplorePage map search', () => {
-  it('shows the short demo notice so customers do not expect real bookings at these venues', () => {
+  it('no longer shows the demo notice in the page header (the disclosure lives in the global footer)', () => {
     renderPage();
-    expect(screen.getByRole('note')).toHaveTextContent('Dữ liệu demo – Không hỗ trợ đặt chỗ thực tế');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Dữ liệu demo/)).not.toBeInTheDocument();
   });
 
   it('keeps the map mounted and auto-searches with the new origin, time range, capacity and radius', async () => {
