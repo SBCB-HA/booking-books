@@ -99,7 +99,8 @@ await test('dry-run reports changes but writes nothing', async (t) => {
   const result = await cli(connectionString);
   assert.equal(result.code, 0, result.out);
   assert.match(result.out, /DRY-RUN hợp lệ, chưa lưu: 30 thay đổi/);
-  assert.match(result.out, /latitude: null → 21\.02445/);
+  assert.match(result.out, /latitude: null → 21\.020219/);
+  assert.match(result.out, /Google Maps: https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=Spaces\+Belvedere/);
   assert.equal(await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id'), before);
 });
 
@@ -201,10 +202,69 @@ await test('room search returns markers data and honours time, 1/3/5 km radius a
   // Around Hoan Kiem Lake. The real provider (21.03, 105.85) is ~0.2 km away and counts too.
   const lake = { latitude: 21.0285, longitude: 105.8521 };
   const providersWithin = async (radius) => [...new Set((await search({ ...lake, radius })).items.map((item) => item.providerName))].sort();
-  assert.deepEqual(await providersWithin(1), ['Công ty Thật', 'Hồ Gươm Meeting Loft (Demo)']);
-  assert.deepEqual(await providersWithin(3), ['Công ty Thật', 'Hồ Gươm Meeting Loft (Demo)', 'Lò Đúc Workspace (Demo)']);
-  assert.deepEqual(await providersWithin(5), ['Công ty Thật', 'Hồ Gươm Meeting Loft (Demo)', 'Lò Đúc Workspace (Demo)',
-    'Thái Hà CoLab (Demo)', 'West Lake Studio Rooms (Demo)']);
+  // Verified venues: Spaces Belvedere 0.99 km, Starbucks Bà Triệu 1.99, Starbucks – Viet Tower 3.64,
+  // HQ Au Co Street 4.36, Starbucks Royal City 4.78, Regus Cau Giay 5.77 (outside 5 km).
+  assert.deepEqual(await providersWithin(1), ['Công ty Thật', 'Spaces Belvedere']);
+  assert.deepEqual(await providersWithin(3), ['Công ty Thật', 'Spaces Belvedere', 'Starbucks Bà Triệu']);
+  assert.deepEqual(await providersWithin(5), ['Công ty Thật', 'HQ Au Co Street', 'Spaces Belvedere', 'Starbucks Bà Triệu',
+    'Starbucks Royal City', 'Starbucks – Viet Tower']);
   const near = await search({ ...lake, radius: 5 });
   assert.deepEqual(near.items.map((item) => item.distanceKm), near.items.map((item) => item.distanceKm).sort((a, b) => a - b));
+});
+
+// The fictional Hanoi dataset that production had before the real venues (Dec 2026).
+const FICTIONAL_HANOI = {
+  riverfront: ['Hồ Gươm Meeting Loft (Demo)', '27 Tràng Tiền, Hoàn Kiếm, Hà Nội', 21.02445, 105.8554],
+  greenpoint: ['Thái Hà CoLab (Demo)', '112 Thái Hà, Đống Đa, Hà Nội', 21.0125, 105.8203],
+  midtown: ['Dịch Vọng Startup Hub (Demo)', '18 Trần Thái Tông, Cầu Giấy, Hà Nội', 21.0333, 105.7896],
+  lakeside: ['West Lake Studio Rooms (Demo)', '41 Xuân Diệu, Tây Hồ, Hà Nội', 21.0642, 105.828],
+  haibatrung: ['Lò Đúc Workspace (Demo)', '86 Lò Đúc, Hai Bà Trưng, Hà Nội', 21.0147, 105.8579],
+  thanhxuan: ['Nguyễn Trãi Business Corner (Demo)', '235 Nguyễn Trãi, Thanh Xuân, Hà Nội', 20.9985, 105.812],
+};
+
+await test('moves the fictional "(Demo)" Hanoi providers to the verified venues, keeping IDs, rooms and bookings', async (t) => {
+  const { source, connectionString } = await freshSchema(t);
+  // Bring the legacy fixture to the previous (fictional Hanoi) state, as production is today.
+  for (const [key, [name, address, latitude, longitude]] of Object.entries(FICTIONAL_HANOI)) {
+    const p = DEMO_PROVIDERS.find((item) => item.key === key);
+    await source.query(`INSERT INTO "Providers" (id, name, description, email, phone, address, latitude, longitude)
+      VALUES ($1, $2, 'Dữ liệu minh họa (demo): địa điểm hư cấu.', $3, $4, $5, $6, $7)
+      ON CONFLICT (id) DO UPDATE SET name = $2, description = EXCLUDED.description, address = $5, latitude = $6, longitude = $7`,
+    [p.id, name, p.email, p.phone, address, latitude, longitude]);
+  }
+  for (const room of DEMO_ROOMS) {
+    const name = room.key === 'loduc-boardroom' ? 'Lò Đúc Boardroom' : room.name;
+    await source.query(`INSERT INTO "Room" (id, "providerId", name, description, capacity, "pricePerHour", "openTime", "closeTime", "imageUrl", "isActive")
+      VALUES ($1, $2, $3, 'mô tả cũ', $4, 0, $5, $6, $7, true)
+      ON CONFLICT (id) DO UPDATE SET "providerId" = $2, name = $3, description = 'mô tả cũ', capacity = $4, "openTime" = $5, "closeTime" = $6, "isActive" = true`,
+    [room.id, room.providerId, name, room.capacity, room.openTime, room.closeTime, `https://img/${room.key}.jpg`]);
+  }
+  const bookingsBefore = await snapshot(source, 'SELECT * FROM "Booking" ORDER BY id');
+  const roomLinksBefore = await snapshot(source, 'SELECT id, "providerId", "imageUrl", "pricePerHour" FROM "Room" ORDER BY id');
+
+  const preview = await cli(connectionString);
+  assert.equal(preview.code, 0, preview.out);
+  assert.match(preview.out, /DRY-RUN hợp lệ, chưa lưu: 30 thay đổi \(0 Provider mới, 6 Provider sửa, 0 phòng mới, 24 phòng sửa\)/);
+  assert.match(preview.out, /name: "Hồ Gươm Meeting Loft \(Demo\)" → "Spaces Belvedere"/);
+  const [{ n: unchanged }] = await source.query(`SELECT count(*)::int AS n FROM "Providers" WHERE name LIKE '%(Demo)'`);
+  assert.equal(unchanged, 6, 'dry-run wrote nothing');
+
+  const applied = await cli(connectionString, applyArgs);
+  assert.equal(applied.code, 0, applied.out);
+  const rows = await source.query('SELECT id, name, email, phone, address, latitude, longitude, description FROM "Providers" WHERE id = ANY($1) ORDER BY id',
+    [DEMO_PROVIDERS.map((p) => p.id)]);
+  for (const row of rows) {
+    const p = DEMO_PROVIDERS.find((item) => item.id === row.id);
+    assert.deepEqual([row.name, row.email, row.phone, row.address, row.latitude, row.longitude],
+      [p.name, p.email, p.phone, p.address, p.latitude, p.longitude]);
+    assert.ok(row.description.startsWith('Dữ liệu mô phỏng (demo)'));
+  }
+  assert.equal(await snapshot(source, 'SELECT * FROM "Booking" ORDER BY id'), bookingsBefore);
+  assert.equal(await snapshot(source, 'SELECT id, "providerId", "imageUrl", "pricePerHour" FROM "Room" ORDER BY id'), roomLinksBefore);
+  const [boardroom] = await source.query('SELECT name FROM "Room" WHERE id = $1', [seedId('room:loduc-boardroom')]);
+  assert.equal(boardroom.name, 'Boardroom 12');
+
+  const again = await cli(connectionString, applyArgs);
+  assert.equal(again.code, 0);
+  assert.match(again.out, /Không có gì cần thay đổi/);
 });

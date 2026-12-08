@@ -25,4 +25,5 @@ npm run build    # TypeScript type check + production build
 - `src/pages/ExplorePage` — room discovery by date, time range, capacity and location; owns the search state. Each availability search aborts the previous request and ignores stale responses; the map stays mounted once a search has run, and clicking the map sets a new origin and searches again.
 - `src/components/RoomMap` — Leaflet (`react-leaflet`) map on OpenStreetMap tiles. Provider markers group available rooms; popups show name, address, rooms and a Google Maps directions link. Marker/popup clicks never move the search origin, and the viewport is kept across result updates.
 - `src/api` — typed API clients (`rooms.ts` maps search results, including numeric provider coordinates).
-- `src/data/map-directions.ts` — Google Maps URLs directions link (no API key).
+- `src/data/map-directions.ts` — Google Maps URLs directions link (no API key): destination is `"name, address"` when both are known, otherwise the coordinates.
+- `src/data/demo-notice.ts` — simulated-data notices shown in map popups, the room page and the bookings page (demo venues are real places; rooms, prices, availability and bookings are simulated).

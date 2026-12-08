@@ -74,12 +74,15 @@ describe('room discovery', () => {
   it.each([
     [1, ['HoanKiem']],
     [3, ['HoanKiem', 'HaiBaTrung']],
-    [5, ['HoanKiem', 'HaiBaTrung', 'DongDa', 'TayHo']],
-  ])('applies a %i km radius around Hoan Kiem Lake to the Hanoi demo coordinates', async (radius, expected) => {
+    [5, ['HoanKiem', 'HaiBaTrung', 'DongDa', 'TayHo', 'ThanhXuan']],
+  ])('applies a %i km radius around Hoan Kiem Lake to the verified Hanoi demo venues', async (radius, expected) => {
+    // Coordinates of the six real venues in scripts/demo-data.mjs. Haversine distance from the lake:
+    // Spaces Belvedere 0.99 km, Starbucks Bà Triệu 1.99, Starbucks – Viet Tower 3.64, HQ Au Co Street 4.36,
+    // Starbucks Royal City 4.78, Regus Cau Giay 5.77.
     const { service } = setup([
-      room('HoanKiem', 21.02445, 105.8554), room('HaiBaTrung', 21.0147, 105.8579),
-      room('DongDa', 21.0125, 105.8203), room('CauGiay', 21.0333, 105.7896),
-      room('ThanhXuan', 20.9985, 105.812), room('TayHo', 21.0642, 105.828),
+      room('HoanKiem', 21.020219, 105.85549), room('HaiBaTrung', 21.010844, 105.848957),
+      room('DongDa', 21.00914, 105.823802), room('CauGiay', 21.008744, 105.8007),
+      room('ThanhXuan', 21.003042, 105.814942), room('TayHo', 21.062892, 105.831906),
     ]);
     const result = await service.searchAvailable(slot({ latitude: 21.0285, longitude: 105.8521, radius }));
     expect(result.items.map((item) => item.id)).toEqual(expected);

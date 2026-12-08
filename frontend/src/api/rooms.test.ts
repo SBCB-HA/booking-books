@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { searchRooms } from './rooms';
+import { directionsTarget, searchRooms, UNKNOWN_ADDRESS } from './rooms';
 
 function respond(items: unknown[]) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items, total: items.length }), { status: 200 }));
@@ -9,8 +9,8 @@ function respond(items: unknown[]) {
 
 const base = {
   id: 'r1', name: 'Phòng Atlas', capacity: 8, description: null, imageUrl: null,
-  openTime: '08:00:00', closeTime: '21:00:00', providerId: 'p1', providerName: 'Hồ Gươm Meeting Loft (Demo)',
-  address: '27 Tràng Tiền, Hoàn Kiếm, Hà Nội', distanceKm: null,
+  openTime: '08:00:00', closeTime: '21:00:00', providerId: 'p1', providerName: 'Spaces Belvedere',
+  address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', distanceKm: null,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -49,5 +49,15 @@ describe('searchRooms', () => {
     await searchRooms({ startAt: '2027-01-04T10:00:00+07:00', endAt: '2027-01-04T11:00:00+07:00' });
     const params = new URL(String((fetchMock.mock.calls[0] as unknown[])[0])).searchParams;
     expect([...params.keys()]).toEqual(['startAt', 'endAt']);
+  });
+});
+
+describe('directionsTarget', () => {
+  it('uses provider name and address, and drops the placeholder address', () => {
+    const base = { providerName: 'Spaces Belvedere', latitude: 21.020219, longitude: 105.85549 };
+    expect(directionsTarget({ ...base, address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội' }))
+      .toEqual({ name: 'Spaces Belvedere', address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', latitude: 21.020219, longitude: 105.85549 });
+    expect(directionsTarget({ ...base, address: UNKNOWN_ADDRESS })?.address).toBeNull();
+    expect(directionsTarget({ ...base, address: 'x', latitude: null })).toBeNull();
   });
 });

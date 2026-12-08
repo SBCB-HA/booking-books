@@ -1,4 +1,7 @@
-// Move the RoomLy demo dataset to Hanoi, in place.
+// Bring the RoomLy demo dataset in line with scripts/demo-data.mjs, in place: six real, verified
+// Hanoi venues (name, address, coordinates) with simulated rooms, prices, availability and bookings.
+// Works from any earlier demo state: the original HCM data, the fictional Hanoi "(Demo)" providers,
+// or an empty database.
 //
 //   Preview (default, never writes):  node --env-file=<file> scripts/update-demo-hanoi.mjs
 //   Apply:                            node --env-file=<file> scripts/update-demo-hanoi.mjs --apply --confirm-host=<db host>
@@ -16,7 +19,7 @@
 //   never written by accident. No schema change, no migration, no exclusion-constraint change.
 import pg from 'pg';
 import { pathToFileURL } from 'node:url';
-import { DEMO_PROVIDERS, DEMO_ROOMS } from './demo-data.mjs';
+import { DEMO_NOTICE, DEMO_PROVIDERS, DEMO_ROOMS, directionsUrl } from './demo-data.mjs';
 import { planDemoUpdate, validateDataset } from './demo-plan.mjs';
 
 function parseArgs(argv) {
@@ -106,6 +109,15 @@ export async function runDemoUpdate({ connectionString, apply = false, log = con
     log(`Dữ liệu không phải demo (không bị đụng tới): ${others.providers} Provider, ${others.rooms} phòng; ${before.users} User, ${before.bookings} Booking, ${before.blocks} RoomBlock.`);
     if (others.extra_rooms_on_demo) log(`Lưu ý: ${others.extra_rooms_on_demo} phòng không phải demo đang thuộc Provider demo; giữ nguyên.`);
 
+    log(`\nNhãn hiển thị cho mọi Provider/phòng demo: "${DEMO_NOTICE}"`);
+    log('Địa điểm thật và link chỉ đường để duyệt thủ công:');
+    for (const p of DEMO_PROVIDERS) {
+      log(`  • ${p.district}: ${p.name} — ${p.address} (${p.latitude}, ${p.longitude})`);
+      log(`      nguồn: ${p.source.url}`);
+      log(`      Google Maps: ${directionsUrl(p)}`);
+    }
+    log('');
+
     const counts = Object.fromEntries(bookingCounts.map((row) => [row.roomId, row]));
     for (const op of [...plan.providerOps, ...plan.roomOps]) {
       const label = op.table === 'Providers' ? `Provider ${op.target.key}` : `Room ${op.target.key}`;
@@ -188,7 +200,7 @@ export async function runDemoUpdate({ connectionString, apply = false, log = con
     } else {
       await client.query('ROLLBACK');
       log(writes === 0
-        ? '\nKhông có gì cần thay đổi: dữ liệu demo đã ở Hà Nội.'
+        ? '\nKhông có gì cần thay đổi: dữ liệu demo đã khớp demo-data.mjs.'
         : `\nDRY-RUN hợp lệ, chưa lưu: ${summary}\nChạy lại với --apply --confirm-host=<host> để áp dụng.`);
     }
     return { ok: true, writes, applied: apply && writes > 0, plan };

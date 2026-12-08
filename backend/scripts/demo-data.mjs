@@ -1,10 +1,16 @@
 // Shared RoomLy demo dataset (Hanoi). Used by seed-demo.mjs (fresh databases) and
 // update-demo-hanoi.mjs (moving an existing demo dataset in place).
 //
-// EVERYTHING HERE IS FICTIONAL DEMONSTRATION DATA. Business names are invented, addresses are
-// illustrative street addresses, and coordinates are approximate points in each district. None of
-// these are verified real venues. Each provider name ends in "(Demo)" so the label is visible in
-// every screen that shows a provider (map popup, room cards, room detail page).
+// The six providers are REAL, publicly listed coworking spaces and coffee shops in Hanoi, so the map
+// markers and Google Maps directions point at places that actually exist. Name, address and
+// coordinates were checked on 2026-12-08 against each operator's own public location page (see
+// `source`) and against the Google Maps place that the directions link opens (`googleMapsName`).
+//
+// EVERYTHING ELSE IS SIMULATED: rooms, amenities, opening hours, prices, availability and bookings
+// are invented for the demo. None of these businesses partner with RoomLy or know about it. The
+// notice below is put at the start of every provider and room description, and the app shows it next
+// to every map popup, room page, price and booking. Emails (@roomly.example) and phone numbers are
+// placeholders, so nobody can contact the real business through RoomLy.
 import { createHash } from 'node:crypto';
 
 // Stable IDs: never change this namespace, or existing demo rows will no longer be recognised.
@@ -14,55 +20,74 @@ export function seedId(key) {
 }
 
 export const DEMO_EMAIL_DOMAIN = '@roomly.example';
-export const DEMO_NOTICE = 'Dữ liệu minh họa (demo): địa điểm hư cấu, không phải cơ sở thật đã được xác minh.';
+export const DEMO_NOTICE = 'Dữ liệu mô phỏng (demo): tên, địa chỉ và vị trí là của một địa điểm có thật, chỉ dùng để minh họa bản đồ. '
+  + 'Phòng, giá, lịch trống và đặt chỗ đều là mô phỏng; địa điểm này không hợp tác với RoomLy.';
+export const VERIFIED_ON = '2026-12-08';
 
 // Rough Hanoi inner-city bounding box, used as a sanity check on coordinates.
 export const HANOI_BOUNDS = { minLat: 20.95, maxLat: 21.12, minLng: 105.74, maxLng: 105.92 };
 
-// The first four keys are the original demo providers (previously with Ho Chi Minh City addresses);
-// they keep their IDs, emails and phones. The last two are new.
+// Same rule as frontend/src/data/map-directions.ts: name + address when both are known (Google
+// Maps then opens the named place), otherwise the coordinates. Used to print reviewable links.
+export function directionsUrl({ name, address, latitude, longitude }) {
+  const destination = name && address ? `${name}, ${address}` : `${latitude},${longitude}`;
+  return `https://www.google.com/maps/dir/?${new URLSearchParams({ api: '1', destination })}`;
+}
+
+const IWG = 'IWG (Regus/Spaces/HQ) — trang địa điểm chính thức, dữ liệu schema.org GeoCoordinates';
+const STARBUCKS = 'Starbucks Việt Nam — trang Tìm cửa hàng chính thức';
+
+// Keys and contact placeholders are unchanged, so provider IDs, rooms and bookings stay attached.
+// `district` is the pre-2025 district name used to spread the demo across the city (Hanoi merged
+// districts into larger wards on 2025-07-01; Google Maps may show the new ward name instead).
 export const DEMO_PROVIDERS = [
   {
     key: 'riverfront', district: 'Hoàn Kiếm',
-    name: 'Hồ Gươm Meeting Loft (Demo)',
-    blurb: 'Phòng họp nhỏ gọn gần Hồ Gươm, tiện gặp đối tác ở khu trung tâm.',
+    name: 'Spaces Belvedere', googleMapsName: 'Spaces Belvedere',
+    blurb: 'Không gian làm việc chung của Spaces tại tòa Belvedere, phố Trần Hưng Đạo.',
     email: 'riverfront@roomly.example', phone: '0900000101',
-    address: '27 Tràng Tiền, Hoàn Kiếm, Hà Nội', latitude: 21.02445, longitude: 105.8554,
+    address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', latitude: 21.020219, longitude: 105.85549,
+    source: { label: IWG, url: 'https://www.regus.com/en/vn/5041' },
   },
   {
     key: 'greenpoint', district: 'Đống Đa',
-    name: 'Thái Hà CoLab (Demo)',
-    blurb: 'Không gian làm việc chung với phòng họp cho nhóm dự án và workshop.',
+    name: 'Starbucks – Viet Tower', googleMapsName: 'Starbucks – Viet Tower',
+    blurb: 'Quán cà phê Starbucks ở tầng trệt tòa Viet Tower, đầu phố Thái Hà.',
     email: 'greenpoint@roomly.example', phone: '0900000102',
-    address: '112 Thái Hà, Đống Đa, Hà Nội', latitude: 21.0125, longitude: 105.8203,
+    address: 'Viet Tower, 1-2 Thái Hà, Đống Đa, Hà Nội', latitude: 21.00914, longitude: 105.823802,
+    source: { label: STARBUCKS, url: 'https://www.starbucks.vn/store-locator' },
   },
   {
     key: 'midtown', district: 'Cầu Giấy',
-    name: 'Dịch Vọng Startup Hub (Demo)',
-    blurb: 'Phòng họp cho startup và đội công nghệ, mở cửa đến tối.',
+    name: 'Regus Cau Giay', googleMapsName: 'Regus Cau Giay',
+    blurb: 'Văn phòng và không gian làm việc chung của Regus tại tòa UDIC N04, phố Hoàng Đạo Thúy.',
     email: 'midtown@roomly.example', phone: '0900000103',
-    address: '18 Trần Thái Tông, Cầu Giấy, Hà Nội', latitude: 21.0333, longitude: 105.7896,
+    address: 'Tòa UDIC N04, Hoàng Đạo Thúy, Cầu Giấy, Hà Nội', latitude: 21.008744, longitude: 105.8007,
+    source: { label: IWG, url: 'https://www.regus.com/en/vn/8679' },
   },
   {
     key: 'lakeside', district: 'Tây Hồ',
-    name: 'West Lake Studio Rooms (Demo)',
-    blurb: 'Phòng họp yên tĩnh, nhiều ánh sáng tự nhiên, gần Hồ Tây.',
+    name: 'HQ Au Co Street', googleMapsName: 'HQ Au Co Street',
+    blurb: 'Văn phòng và không gian làm việc chung của HQ trên đường Âu Cơ, gần Hồ Tây.',
     email: 'lakeside@roomly.example', phone: '0900000104',
-    address: '41 Xuân Diệu, Tây Hồ, Hà Nội', latitude: 21.0642, longitude: 105.828,
+    address: '103 Âu Cơ, Tây Hồ, Hà Nội', latitude: 21.062892, longitude: 105.831906,
+    source: { label: IWG, url: 'https://www.regus.com/en/vn/8290' },
   },
   {
     key: 'haibatrung', district: 'Hai Bà Trưng',
-    name: 'Lò Đúc Workspace (Demo)',
-    blurb: 'Không gian làm việc linh hoạt trong phố cũ, có phòng họp và phone booth.',
+    name: 'Starbucks Bà Triệu', googleMapsName: 'Starbucks Bà Triệu',
+    blurb: 'Quán cà phê Starbucks trên phố Bà Triệu.',
     email: 'haibatrung@roomly.example', phone: '0900000105',
-    address: '86 Lò Đúc, Hai Bà Trưng, Hà Nội', latitude: 21.0147, longitude: 105.8579,
+    address: '314 Bà Triệu, Hai Bà Trưng, Hà Nội', latitude: 21.010844, longitude: 105.848957,
+    source: { label: STARBUCKS, url: 'https://www.starbucks.vn/store-locator' },
   },
   {
     key: 'thanhxuan', district: 'Thanh Xuân',
-    name: 'Nguyễn Trãi Business Corner (Demo)',
-    blurb: 'Hội trường và phòng đào tạo cho sự kiện, lớp học và họp lớn.',
+    name: 'Starbucks Royal City', googleMapsName: 'Starbucks Royal City',
+    blurb: 'Quán cà phê Starbucks tại tòa R3 khu Royal City, phố Nguyễn Trãi.',
     email: 'thanhxuan@roomly.example', phone: '0900000106',
-    address: '235 Nguyễn Trãi, Thanh Xuân, Hà Nội', latitude: 20.9985, longitude: 105.812,
+    address: 'Tòa R3 Royal City, 72 Nguyễn Trãi, Thanh Xuân, Hà Nội', latitude: 21.003042, longitude: 105.814942,
+    source: { label: STARBUCKS, url: 'https://www.starbucks.vn/store-locator' },
   },
 ].map((provider) => ({
   ...provider,
@@ -73,10 +98,10 @@ export const DEMO_PROVIDERS = [
 
 const photo = (id) => `https://images.unsplash.com/photo-${id}?w=1200&q=85&fit=crop`;
 
-// Four rooms per provider. The first twenty keys are the original demo rooms (same IDs, so their
-// bookings and RoomBlocks stay attached). Four of them move to the two new providers; the last
-// four keys are new rooms. Amenities are listed in the description because Room has no amenities
-// column (no schema change needed).
+// Four simulated rooms per provider. The first twenty keys are the original demo rooms (same IDs,
+// so their bookings and RoomBlocks stay attached). Four of them belong to the two providers added
+// later; the last four keys are newer rooms. Names, capacities, hours and amenities are invented.
+// Amenities are listed in the description because Room has no amenities column (no schema change).
 export const DEMO_ROOMS = [
   // Hoàn Kiếm
   { key: 'atlas', provider: 'riverfront', name: 'Phòng Atlas', capacity: 8, openTime: '08:00', closeTime: '21:00',
@@ -114,16 +139,16 @@ export const DEMO_ROOMS = [
     amenities: ['ban công', 'sofa', 'TV 50 inch'], photo: photo('1556761175-4b46a572b786') },
   { key: 'retreat', provider: 'lakeside', name: 'Retreat Room', capacity: 8, openTime: '09:00', closeTime: '18:00',
     amenities: ['ghế bệt và đệm ngồi', 'bảng flipchart', 'trà thảo mộc'], photo: photo('1531482615713-2afd69097998') },
-  // Hai Bà Trưng (two original rooms moved here, two new rooms)
+  // Hai Bà Trưng (two original rooms moved here, two newer rooms; keys kept for stable IDs)
   { key: 'riverside', provider: 'haibatrung', name: 'Phòng Phố Huế', capacity: 6, openTime: '08:00', closeTime: '21:00',
     amenities: ['TV 55 inch', 'bảng trắng', 'Wi-Fi'], photo: photo('1524758631624-e2822e304c36') },
   { key: 'nest', provider: 'haibatrung', name: 'Nest Pod', capacity: 2, openTime: '07:00', closeTime: '22:00',
     amenities: ['vách cách âm', 'màn hình phụ', 'ổ cắm USB-C'], photo: photo('1581094794329-c8112a89af12') },
-  { key: 'loduc-boardroom', provider: 'haibatrung', name: 'Lò Đúc Boardroom', capacity: 12, openTime: '08:00', closeTime: '20:00',
+  { key: 'loduc-boardroom', provider: 'haibatrung', name: 'Boardroom 12', capacity: 12, openTime: '08:00', closeTime: '20:00',
     amenities: ['bàn họp dài', 'TV 75 inch', 'hệ thống họp video', 'phục vụ nước'], photo: null },
   { key: 'loduc-hoasua', provider: 'haibatrung', name: 'Phòng Hoa Sữa', capacity: 3, openTime: '08:00', closeTime: '19:00',
     amenities: ['bàn tròn nhỏ', 'màn hình 32 inch', 'cửa sổ lớn'], photo: null },
-  // Thanh Xuân (two original rooms moved here, two new rooms)
+  // Thanh Xuân (two original rooms moved here, two newer rooms; keys kept for stable IDs)
   { key: 'summit', provider: 'thanhxuan', name: 'Summit Hall', capacity: 20, openTime: '08:00', closeTime: '21:00',
     amenities: ['máy chiếu laser', 'micro không dây', 'sân khấu nhỏ'], photo: photo('1517457373958-b7bdd4587205') },
   { key: 'workshop', provider: 'thanhxuan', name: 'Workshop Hall', capacity: 24, openTime: '08:00', closeTime: '22:00',
@@ -139,8 +164,8 @@ export const DEMO_ROOMS = [
     ...room,
     id: seedId(`room:${room.key}`),
     providerId: provider.id,
-    description: `${room.name} tại ${provider.name}, phù hợp cho tối đa ${room.capacity} người. `
-      + `Tiện ích: ${room.amenities.join(', ')}. ${DEMO_NOTICE}`,
+    description: `${DEMO_NOTICE} Phòng mô phỏng "${room.name}" gắn với ${provider.name}, tối đa ${room.capacity} người. `
+      + `Tiện ích: ${room.amenities.join(', ')} (mô phỏng).`,
     isActive: true,
   };
 });

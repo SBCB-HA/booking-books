@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
 import { previewRooms, type RoomCardData } from '../data/rooms';
+import type { DirectionsTarget } from '../data/map-directions';
 
 interface RoomResponse {
   id: string;
@@ -33,6 +34,15 @@ function coordinates(room: RoomResponse) {
   return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : { latitude: null, longitude: null };
 }
 
+export const UNKNOWN_ADDRESS = 'Địa chỉ đang cập nhật';
+
+/** Provider name + real address for the Google Maps link; null when the room has no map position. */
+export function directionsTarget(room: Pick<BookingRoom, 'providerName' | 'address' | 'latitude' | 'longitude'>): DirectionsTarget | null {
+  if (room.latitude == null || room.longitude == null) return null;
+  return { name: room.providerName, address: room.address === UNKNOWN_ADDRESS ? null : room.address,
+    latitude: room.latitude, longitude: room.longitude };
+}
+
 function toRoom(room: RoomResponse): BookingRoom {
   const images = room.imageUrl ? [room.imageUrl] : previewRooms[0].images;
   return {
@@ -40,7 +50,7 @@ function toRoom(room: RoomResponse): BookingRoom {
     description: room.description || 'Thông tin phòng đang được cập nhật.',
     openTime: room.openTime.slice(0, 5), closeTime: room.closeTime.slice(0, 5),
     image: images[0], images, illustrativeImages: !room.imageUrl,
-    address: room.address || 'Địa chỉ đang cập nhật', amenities: [],
+    address: room.address || UNKNOWN_ADDRESS, amenities: [],
     providerId: room.providerId, providerName: room.providerName,
     ...coordinates(room), distanceKm: room.distanceKm,
   };

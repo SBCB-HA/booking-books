@@ -116,4 +116,6 @@ plus a user-created provider, then checks that `scripts/update-demo-hanoi.mjs` w
 dry-run mode, moves the demo data in place on `--apply`, keeps bookings and non-demo rows
 byte-identical, is idempotent, refuses unsafe cases (booking conflicts, demo rows turned into real
 data, contact clashes), and that `/rooms/search` then returns numeric coordinates and correct
-1/3/5 km radius results.
+1/3/5 km radius results for the six verified venues. A second fixture starts from the fictional
+Hanoi "(Demo)" providers (the state of the hosted demo before the real venues) and checks that the
+move keeps provider IDs, contacts, room links, images and bookings unchanged.

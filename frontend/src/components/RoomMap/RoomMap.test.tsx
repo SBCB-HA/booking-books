@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { LeafletMouseEvent } from 'leaflet';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BookingRoom } from '../../api/rooms';
+import { UNKNOWN_ADDRESS, type BookingRoom } from '../../api/rooms';
 import RoomMap from './RoomMap';
 import { isMapBackgroundClick } from './map-click';
 
@@ -164,9 +164,17 @@ describe('RoomMap', () => {
     expect(first.getByText('2 phòng còn trống')).toBeInTheDocument();
     expect(first.getAllByRole('button').map((button) => button.textContent)).toEqual(['Phòng a · Xem phòng', 'Phòng b · Xem phòng']);
     const link = first.getByRole('link', { name: /Chỉ đường bằng Google Maps/ });
-    expect(link).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=21.02445%2C105.8554');
+    expect(new URL(link.getAttribute('href') ?? '').searchParams.get('destination')).toBe('Cơ sở p1, p1 Tràng Tiền, Hà Nội');
+    expect(link.getAttribute('href')).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=/);
+    expect(first.getByText(/Phòng, giá và lịch trống là mô phỏng/)).toBeInTheDocument();
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('falls back to the marker coordinates when the address is unknown', () => {
+    renderMap({ rooms: [{ ...room('a', 21.020219, 105.85549), address: UNKNOWN_ADDRESS }] });
+    const link = screen.getByRole('link', { name: /Chỉ đường bằng Google Maps/ });
+    expect(new URL(link.getAttribute('href') ?? '').searchParams.get('destination')).toBe('21.020219,105.85549');
   });
 
   it('skips rooms without coordinates', () => {

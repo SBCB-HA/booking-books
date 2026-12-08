@@ -1,7 +1,7 @@
 // Pure planning/validation for update-demo-hanoi.mjs. No database driver imports, so it can be
 // unit-tested (and type-checked) on its own.
 import {
-  DEMO_EMAIL_DOMAIN, DEMO_PROVIDERS, DEMO_ROOMS, HANOI_BOUNDS, ORIGINAL_ROOM_KEYS,
+  DEMO_EMAIL_DOMAIN, DEMO_NOTICE, DEMO_PROVIDERS, DEMO_ROOMS, HANOI_BOUNDS, ORIGINAL_ROOM_KEYS,
 } from './demo-data.mjs';
 
 const PROVIDER_FIELDS = ['name', 'description', 'address', 'latitude', 'longitude', 'isActive'];
@@ -68,8 +68,15 @@ export function validateDataset() {
   for (const p of DEMO_PROVIDERS) {
     if (ids.has(p.id)) errors.push(`Trùng ID ${p.id}`);
     ids.add(p.id);
-    if (!p.name.endsWith('(Demo)')) errors.push(`${p.key}: tên phải có nhãn (Demo)`);
-    if (!p.address.endsWith('Hà Nội')) errors.push(`${p.key}: địa chỉ phải ở Hà Nội`);
+    // The name must be exactly the Google Maps place name, so the directions link opens that place.
+    if (!p.name || p.name !== p.googleMapsName) errors.push(`${p.key}: tên phải trùng tên địa điểm trên Google Maps`);
+    if (/\(demo\)/i.test(p.name)) errors.push(`${p.key}: không gắn (Demo) vào tên thật; nhãn mô phỏng nằm trong mô tả và giao diện`);
+    if (!p.description.startsWith(DEMO_NOTICE)) errors.push(`${p.key}: mô tả phải bắt đầu bằng thông báo dữ liệu mô phỏng`);
+    if (!/^https:\/\//.test(p.source?.url ?? '') || !p.source?.label) errors.push(`${p.key}: thiếu nguồn xác minh`);
+    if (!p.address.endsWith('Hà Nội') || !p.address.includes(p.district)) errors.push(`${p.key}: địa chỉ phải ở ${p.district}, Hà Nội`);
+    if (Number(p.latitude.toFixed(6)) !== p.latitude || Number(p.longitude.toFixed(6)) !== p.longitude) {
+      errors.push(`${p.key}: tọa độ tối đa 6 chữ số thập phân (để chạy lại không tạo thay đổi)`);
+    }
     if (!p.email.endsWith(DEMO_EMAIL_DOMAIN)) errors.push(`${p.key}: email phải thuộc ${DEMO_EMAIL_DOMAIN}`);
     if (!(p.latitude >= HANOI_BOUNDS.minLat && p.latitude <= HANOI_BOUNDS.maxLat
       && p.longitude >= HANOI_BOUNDS.minLng && p.longitude <= HANOI_BOUNDS.maxLng)) {
@@ -85,6 +92,7 @@ export function validateDataset() {
     if (om % 15 || cm % 15 || r.openTime >= r.closeTime || r.closeTime > '23:45') errors.push(`${r.key}: giờ mở cửa không hợp lệ`);
     if (!(oh >= 0 && ch <= 23)) errors.push(`${r.key}: giờ mở cửa không hợp lệ`);
     if (!(Number.isInteger(r.capacity) && r.capacity >= 1)) errors.push(`${r.key}: sức chứa không hợp lệ`);
+    if (!r.description.startsWith(DEMO_NOTICE)) errors.push(`${r.key}: mô tả phòng phải bắt đầu bằng thông báo dữ liệu mô phỏng`);
   }
   for (const key of ORIGINAL_ROOM_KEYS) {
     if (!DEMO_ROOMS.some((r) => r.key === key)) errors.push(`Phòng gốc ${key} bị thiếu (không được xóa phòng cũ)`);

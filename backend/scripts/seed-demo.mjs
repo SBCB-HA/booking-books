@@ -18,8 +18,8 @@ function at(daysFromToday, time) {
   return `${localDate(daysFromToday)}T${time}:00+07:00`;
 }
 
-// Providers and rooms (fictional Hanoi demo data) live in demo-data.mjs, shared with
-// update-demo-hanoi.mjs. This seed only inserts missing rows; to move an existing (older) demo
+// Providers (six real Hanoi venues, verified name/address/coordinates) and their simulated rooms live
+// in demo-data.mjs, shared with update-demo-hanoi.mjs. The bookings below are simulated too. This seed only inserts missing rows; to move an existing (older) demo
 // dataset in place, run scripts/update-demo-hanoi.mjs instead.
 
 const bookings = [
@@ -118,8 +118,8 @@ async function main() {
 
     await client.query(apply ? 'COMMIT' : 'ROLLBACK');
     console.log(`${apply ? 'Đã thêm' : 'Kiểm tra hợp lệ, chưa lưu'} ${providerCount} Provider, ${roomCount} phòng, ${bookingCount} booking, ${blockCount} RoomBlock.`);
-    console.log(`Bộ mẫu dùng chung (dữ liệu minh họa tại Hà Nội): ${DEMO_PROVIDERS.length} Provider, ${DEMO_ROOMS.length} phòng, 2 RoomBlock.${customer ? ' Thêm 6 booking cho CUSTOMER được chọn.' : ''}`);
-    console.log('Nếu cơ sở dữ liệu đã có bộ mẫu cũ (TP.HCM, chưa có tọa độ), chạy scripts/update-demo-hanoi.mjs để chuyển sang Hà Nội.');
+    console.log(`Bộ mẫu dùng chung (6 địa điểm thật ở Hà Nội; phòng, giá, lịch và booking là mô phỏng): ${DEMO_PROVIDERS.length} Provider, ${DEMO_ROOMS.length} phòng, 2 RoomBlock.${customer ? ' Thêm 6 booking cho CUSTOMER được chọn.' : ''}`);
+    console.log('Nếu cơ sở dữ liệu đã có bộ mẫu cũ (TP.HCM hoặc Provider hư cấu "(Demo)"), chạy scripts/update-demo-hanoi.mjs (mặc định dry-run) để cập nhật tại chỗ.');
     console.log('Không tạo, xóa hay đổi role User. Dữ liệu phòng dùng chung cho mọi tài khoản.');
   } catch (error) {
     await client.query('ROLLBACK');
