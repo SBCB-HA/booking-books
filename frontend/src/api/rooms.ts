@@ -62,7 +62,6 @@ export interface RoomSearchQuery {
   minCapacity?: number;
   latitude?: number;
   longitude?: number;
-  radius?: number;
 }
 
 export async function searchRooms(query: RoomSearchQuery, signal?: AbortSignal) {
@@ -71,7 +70,6 @@ export async function searchRooms(query: RoomSearchQuery, signal?: AbortSignal) 
   if (query.latitude != null && query.longitude != null) {
     params.set('latitude', String(query.latitude));
     params.set('longitude', String(query.longitude));
-    params.set('radius', String(query.radius ?? 3));
   }
   const data = await apiRequest<{ items: RoomResponse[]; total: number }>(`/rooms/search?${params}`, { signal });
   return { items: data.items.map(toRoom), total: data.total };

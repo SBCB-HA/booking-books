@@ -2,21 +2,25 @@
 //   node --test test/demo-data.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEMO_PROVIDERS, DEMO_ROOMS, DEMO_UI_NOTICE, ORIGINAL_ROOM_KEYS, directionsUrl, seedId } from '../scripts/demo-data.mjs';
+import {
+  DEMO_AREA_MAX_KM, DEMO_PROVIDERS, DEMO_ROOMS, NGUYEN_CHI_THANH_REFERENCE, ORIGINAL_ROOM_KEYS, SITE_DISCLOSURE,
+  directionsUrl, distanceFromReferenceKm, haversineKm, seedId,
+} from '../scripts/demo-data.mjs';
 import { planDemoUpdate, validateDataset } from '../scripts/demo-plan.mjs';
 
-await test('dataset is valid: six real Hanoi venues, four simulated rooms each, clean descriptions', () => {
+await test('dataset is valid: six real venues around Nguyễn Chí Thanh, four simulated rooms each, clean descriptions', () => {
   assert.deepEqual(validateDataset(), []);
   assert.equal(DEMO_PROVIDERS.length, 6);
-  assert.deepEqual(DEMO_PROVIDERS.map((p) => p.district).sort(),
-    ['Cầu Giấy', 'Hai Bà Trưng', 'Hoàn Kiếm', 'Thanh Xuân', 'Tây Hồ', 'Đống Đa'].sort());
+  assert.equal(DEMO_ROOMS.length, 24);
+  assert.deepEqual(DEMO_PROVIDERS.map((p) => p.street).sort(),
+    ['Chùa Láng', 'Huỳnh Thúc Kháng', 'Liễu Giai', 'Nguyễn Chí Thanh', 'Thái Hà', 'Đường Láng'].sort());
   for (const provider of DEMO_PROVIDERS) {
-    assert.equal(provider.name, provider.googleMapsName);
+    assert.ok(provider.googleMapsName, 'records the Google Maps place name the directions link opens');
     assert.doesNotMatch(provider.name, /demo/i);
     assert.match(provider.source.url, /^https:\/\//);
     assert.ok(provider.email.endsWith('@roomly.example'), 'placeholder contact, never the real business');
     assert.doesNotMatch(provider.description, /mô phỏng|demo/i);
-    assert.ok(provider.address.includes(provider.district));
+    assert.ok(provider.address.includes(provider.street));
     const rooms = DEMO_ROOMS.filter((room) => room.providerId === provider.id);
     assert.equal(rooms.length, 4);
     assert.equal(new Set(rooms.map((room) => room.name)).size, 4, 'room names differ');
@@ -57,33 +61,54 @@ await test('planner is idempotent: matching rows produce no operations', () => {
 });
 
 await test('verified venues: exact names, addresses and coordinates (checked 2026-12-08)', () => {
-  const byDistrict = Object.fromEntries(DEMO_PROVIDERS.map((p) => [p.district, [p.key, p.name, p.address, p.latitude, p.longitude]]));
-  assert.deepEqual(byDistrict, {
-    'Hoàn Kiếm': ['riverfront', 'Spaces Belvedere', '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', 21.020219, 105.85549],
-    'Đống Đa': ['greenpoint', 'Starbucks – Viet Tower', 'Viet Tower, 1-2 Thái Hà, Đống Đa, Hà Nội', 21.00914, 105.823802],
-    'Cầu Giấy': ['midtown', 'Regus Cau Giay', 'Tòa UDIC N04, Hoàng Đạo Thúy, Cầu Giấy, Hà Nội', 21.008744, 105.8007],
-    'Tây Hồ': ['lakeside', 'HQ Au Co Street', '103 Âu Cơ, Tây Hồ, Hà Nội', 21.062892, 105.831906],
-    'Hai Bà Trưng': ['haibatrung', 'Starbucks Bà Triệu', '314 Bà Triệu, Hai Bà Trưng, Hà Nội', 21.010844, 105.848957],
-    'Thanh Xuân': ['thanhxuan', 'Starbucks Royal City', 'Tòa R3 Royal City, 72 Nguyễn Trãi, Thanh Xuân, Hà Nội', 21.003042, 105.814942],
+  const byStreet = Object.fromEntries(DEMO_PROVIDERS.map((p) => [p.street, [p.key, p.name, p.address, p.latitude, p.longitude]]));
+  assert.deepEqual(byStreet, {
+    'Nguyễn Chí Thanh': ['riverfront', 'Highlands Coffee VTV Inside', '43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội', 21.026134, 105.812195],
+    'Thái Hà': ['greenpoint', 'Dreamplex Thai Ha', '174 Thái Hà, Đống Đa, Hà Nội', 21.012966, 105.82036],
+    'Đường Láng': ['midtown', 'Highlands Coffee Lancaster Ha Noi', '1152–1154 Đường Láng, Láng, Hà Nội', 21.026247, 105.799238],
+    'Chùa Láng': ['lakeside', 'Since Tea Chùa Láng', '82 Chùa Láng, Láng, Hà Nội', 21.023625, 105.805775],
+    'Huỳnh Thúc Kháng': ['haibatrung', 'Nâu Coffee Roasters', '7 Huỳnh Thúc Kháng, Láng, Hà Nội', 21.017184, 105.81336],
+    'Liễu Giai': ['thanhxuan', 'Starbucks Lotte Liễu Giai', 'Tầng 1 Lotte Center, 54 Liễu Giai, Giảng Võ, Hà Nội', 21.031984, 105.812335],
   });
+});
+
+await test('all venues are within 3 km of Nguyễn Chí Thanh (data-quality rule); Haversine distances are correct', () => {
+  assert.deepEqual([NGUYEN_CHI_THANH_REFERENCE.latitude, NGUYEN_CHI_THANH_REFERENCE.longitude], [21.019873, 105.808345]);
+  assert.equal(DEMO_AREA_MAX_KM, 3);
+  const distances = Object.fromEntries(DEMO_PROVIDERS.map((p) => [p.name, Number(distanceFromReferenceKm(p).toFixed(2))]));
+  assert.deepEqual(distances, {
+    'Highlands Coffee VTV Inside': 0.8, 'Dreamplex Thai Ha': 1.46, 'Highlands Coffee Lancaster Ha Noi': 1.18,
+    'Since Tea Chùa Láng': 0.5, 'Nâu Coffee Roasters': 0.6, 'Starbucks Lotte Liễu Giai': 1.41,
+  });
+  // Known reference distance: one degree of latitude on a 6371 km sphere is about 111.19 km.
+  assert.equal(Number(haversineKm(21, 105.8, 22, 105.8).toFixed(2)), 111.19);
+  assert.equal(haversineKm(21.02, 105.81, 21.02, 105.81), 0);
 });
 
 await test('directions link opens the named place, with coordinates only as a fallback', () => {
   const url = new URL(directionsUrl(DEMO_PROVIDERS[0]));
-  assert.equal(url.searchParams.get('destination'), 'Spaces Belvedere, 28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội');
+  assert.equal(url.searchParams.get('destination'), 'Highlands Coffee VTV Inside, 43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội');
   const fallback = new URL(directionsUrl({ name: 'X', address: '', latitude: 21.02, longitude: 105.85 }));
   assert.equal(fallback.searchParams.get('destination'), '21.02,105.85');
 });
 
 await test('planner moves the fictional "(Demo)" Hanoi providers to the verified venues', () => {
-  const previous = DEMO_PROVIDERS.map((p) => ({ ...p, name: `${p.key} (Demo)`, address: `1 Phố Cũ, ${p.district}, Hà Nội`, latitude: 21.01, longitude: 105.83 }));
+  const previous = DEMO_PROVIDERS.map((p) => ({ ...p, name: `${p.key} (Demo)`, address: `1 Phố Cũ, ${p.street}, Hà Nội`, latitude: 21.01, longitude: 105.83 }));
   const plan = planDemoUpdate({ existingProviders: previous, existingRooms: DEMO_ROOMS });
   assert.deepEqual(plan.problems, []);
   assert.ok(plan.providerOps.every((op) => op.kind === 'update' && op.changes.name && op.changes.address && op.changes.latitude));
   assert.ok(plan.providerOps.every((op) => !('email' in op.changes) && !('phone' in op.changes)), 'IDs and contacts are kept');
 });
 
-await test('every room description is unique and the UI notice is short', () => {
+await test('every room description is unique and the footer disclosure is short', () => {
   assert.equal(new Set(DEMO_ROOMS.map((room) => room.description)).size, 24);
-  assert.equal(DEMO_UI_NOTICE, 'Dữ liệu demo – Không hỗ trợ đặt chỗ thực tế');
+  assert.equal(SITE_DISCLOSURE, 'Bản demo – đặt phòng chỉ là mô phỏng.');
+});
+
+await test('planner moves the six-district venues to Nguyễn Chí Thanh without touching rooms', () => {
+  const previous = DEMO_PROVIDERS.map((p) => ({ ...p, name: `Cũ ${p.key}`, address: 'Địa chỉ cũ, Hà Nội', latitude: 21.06, longitude: 105.83 }));
+  const plan = planDemoUpdate({ existingProviders: previous, existingRooms: DEMO_ROOMS });
+  assert.deepEqual(plan.problems, []);
+  assert.ok(plan.providerOps.every((op) => op.kind === 'update'));
+  assert.ok(plan.roomOps.every((op) => op.kind === 'unchanged'), 'room names, descriptions, capacities and hours are preserved');
 });

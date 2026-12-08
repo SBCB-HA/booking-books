@@ -1,16 +1,18 @@
-// Shared RoomLy demo dataset (Hanoi). Used by seed-demo.mjs (fresh databases) and
-// update-demo-hanoi.mjs (moving an existing demo dataset in place).
+// Shared RoomLy demo dataset (Hanoi, around Nguyễn Chí Thanh street). Used by seed-demo.mjs (fresh
+// databases) and update-demo-hanoi.mjs (moving an existing demo dataset in place).
 //
-// The six providers are REAL, publicly listed coworking spaces and coffee shops in Hanoi, so the map
-// markers and Google Maps directions point at places that actually exist. Name, address and
-// coordinates were checked on 2026-12-08 against each operator's own public location page (see
-// `source`) and against the Google Maps place that the directions link opens (`googleMapsName`).
+// The six providers are REAL, publicly listed coworking spaces and coffee shops within about 1.5 km of
+// Nguyễn Chí Thanh street, so the map markers and Google Maps directions point at places that actually
+// exist and a "near me" search around Nguyễn Chí Thanh finds all of them. Name, address and
+// coordinates were checked on 2026-12-08 against the Google Maps place that the directions link opens
+// (`googleMapsName`, coordinates from the place pin) and, where the operator publishes one, against
+// the operator's own location page (`source`).
 //
 // EVERYTHING ELSE IS SIMULATED: rooms, amenities, opening hours, prices, availability and bookings
 // are invented for the demo. None of these businesses partner with RoomLy or know about it. The app
-// shows DEMO_UI_NOTICE next to every map popup, room page and booking list; room descriptions never
-// name the real venue. Emails (@roomly.example) and phone numbers are placeholders, so nobody can
-// contact the real business through RoomLy.
+// shows a short footer disclosure (SITE_DISCLOSURE); room descriptions never name the real venue.
+// Emails (@roomly.example) and phone numbers are placeholders, so nobody can contact the real
+// business through RoomLy.
 import { createHash } from 'node:crypto';
 
 // Stable IDs: never change this namespace, or existing demo rows will no longer be recognised.
@@ -20,12 +22,33 @@ export function seedId(key) {
 }
 
 export const DEMO_EMAIL_DOMAIN = '@roomly.example';
-// Short notice shown by the app (map popup, room page, bookings page) instead of being repeated in
-// every description. frontend/src/data/demo-notice.ts must use the same text.
-export const DEMO_UI_NOTICE = 'Dữ liệu demo – Không hỗ trợ đặt chỗ thực tế';
+// Short disclosure shown in the app's global footer instead of being repeated in every description.
+// frontend/src/data/site-disclosure.ts must use the same text.
+export const SITE_DISCLOSURE = 'Bản demo – đặt phòng chỉ là mô phỏng.';
 
 // Rough Hanoi inner-city bounding box, used as a sanity check on coordinates.
 export const HANOI_BOUNDS = { minLat: 20.95, maxLat: 21.12, minLng: 105.74, maxLng: 105.92 };
+
+// Reference point for the demo area: the Nguyễn Chí Thanh – Huỳnh Thúc Kháng junction (Google Maps
+// place "Huỳnh Thúc Kháng & Đ. Nguyễn Chí Thanh", checked 2026-12-08). Data-quality rule only: every
+// demo venue must be within DEMO_AREA_MAX_KM of it, so the demo stays focused on this area. Room
+// search itself has no radius: it returns every available room, sorted by distance.
+export const NGUYEN_CHI_THANH_REFERENCE = {
+  label: 'Ngã tư Nguyễn Chí Thanh – Huỳnh Thúc Kháng', latitude: 21.019873, longitude: 105.808345,
+};
+export const DEMO_AREA_MAX_KM = 3;
+
+// Same formula as backend/src/rooms/distance.ts (Earth radius 6371 km), for scripts and tests.
+export function haversineKm(lat1, lng1, lat2, lng2) {
+  const rad = (degrees) => (degrees * Math.PI) / 180;
+  const h = Math.sin(rad(lat2 - lat1) / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+}
+
+export function distanceFromReferenceKm({ latitude, longitude }) {
+  return haversineKm(NGUYEN_CHI_THANH_REFERENCE.latitude, NGUYEN_CHI_THANH_REFERENCE.longitude, latitude, longitude);
+}
 
 // Same rule as frontend/src/data/map-directions.ts: name + address when both are known (Google
 // Maps then opens the named place), otherwise the coordinates. Used to print reviewable links.
@@ -34,60 +57,60 @@ export function directionsUrl({ name, address, latitude, longitude }) {
   return `https://www.google.com/maps/dir/?${new URLSearchParams({ api: '1', destination })}`;
 }
 
-const IWG = 'IWG (Regus/Spaces/HQ) — trang địa điểm chính thức, dữ liệu schema.org GeoCoordinates';
-const STARBUCKS = 'Starbucks Việt Nam — trang Tìm cửa hàng chính thức';
+const MAPS = 'Google Maps — trang địa điểm (tên, địa chỉ, tọa độ ghim)';
 
 // Keys and contact placeholders are unchanged, so provider IDs, rooms and bookings stay attached.
-// `district` is the pre-2025 district name used to spread the demo across the city (Hanoi merged
-// districts into larger wards on 2025-07-01; Google Maps may show the new ward name instead).
+// The keys are historical identifiers only (they no longer describe the location).
+// `street` is the street the venue is on; the address must contain it. Addresses use the ward names
+// Google Maps shows since Hanoi's 2025 administrative merger.
 export const DEMO_PROVIDERS = [
   {
-    key: 'riverfront', district: 'Hoàn Kiếm',
-    name: 'Spaces Belvedere', googleMapsName: 'Spaces Belvedere',
-    blurb: 'Không gian làm việc chung Spaces trong tòa Belvedere, số 28A Trần Hưng Đạo, khu trung tâm Hoàn Kiếm.',
+    key: 'riverfront', street: 'Nguyễn Chí Thanh',
+    name: 'Highlands Coffee VTV Inside', googleMapsName: 'Highlands Coffee HC VTV Inside - HN',
+    blurb: 'Quán cà phê Highlands Coffee ở số 43 Nguyễn Chí Thanh, khu Đài Truyền hình Việt Nam.',
     email: 'riverfront@roomly.example', phone: '0900000101',
-    address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', latitude: 21.020219, longitude: 105.85549,
-    source: { label: IWG, url: 'https://www.regus.com/en/vn/5041' },
+    address: '43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội', latitude: 21.026134, longitude: 105.812195,
+    source: { label: MAPS, url: 'https://www.google.com/maps/search/?api=1&query=Highlands+Coffee+HC+VTV+Inside+43+Nguy%E1%BB%85n+Ch%C3%AD+Thanh' },
   },
   {
-    key: 'greenpoint', district: 'Đống Đa',
-    name: 'Starbucks – Viet Tower', googleMapsName: 'Starbucks – Viet Tower',
-    blurb: 'Quán cà phê Starbucks ở tầng trệt tòa Viet Tower, đầu phố Thái Hà, quận Đống Đa.',
+    key: 'greenpoint', street: 'Thái Hà',
+    name: 'Dreamplex Thai Ha', googleMapsName: 'Dreamplex Thai Ha',
+    blurb: 'Không gian làm việc chung và văn phòng dịch vụ Dreamplex tại số 174 phố Thái Hà, Đống Đa.',
     email: 'greenpoint@roomly.example', phone: '0900000102',
-    address: 'Viet Tower, 1-2 Thái Hà, Đống Đa, Hà Nội', latitude: 21.00914, longitude: 105.823802,
-    source: { label: STARBUCKS, url: 'https://www.starbucks.vn/store-locator' },
+    address: '174 Thái Hà, Đống Đa, Hà Nội', latitude: 21.012966, longitude: 105.82036,
+    source: { label: 'Dreamplex — trang địa điểm chính thức (Level 5-6-9-10, 174 Thai Ha)', url: 'https://dreamplex.co/en/locations/hanoi/dong-da-district/thai-ha/' },
   },
   {
-    key: 'midtown', district: 'Cầu Giấy',
-    name: 'Regus Cau Giay', googleMapsName: 'Regus Cau Giay',
-    blurb: 'Văn phòng dịch vụ và không gian làm việc chung Regus tại tòa UDIC N04, phố Hoàng Đạo Thúy, Cầu Giấy.',
+    key: 'midtown', street: 'Đường Láng',
+    name: 'Highlands Coffee Lancaster Ha Noi', googleMapsName: 'Highlands Coffee Lancaster Ha Noi',
+    blurb: 'Quán cà phê Highlands Coffee ở số 1152–1154 Đường Láng, phía tây phố Nguyễn Chí Thanh.',
     email: 'midtown@roomly.example', phone: '0900000103',
-    address: 'Tòa UDIC N04, Hoàng Đạo Thúy, Cầu Giấy, Hà Nội', latitude: 21.008744, longitude: 105.8007,
-    source: { label: IWG, url: 'https://www.regus.com/en/vn/8679' },
+    address: '1152–1154 Đường Láng, Láng, Hà Nội', latitude: 21.026247, longitude: 105.799238,
+    source: { label: MAPS, url: 'https://www.google.com/maps/search/?api=1&query=Highlands+Coffee+Lancaster+Ha+Noi' },
   },
   {
-    key: 'lakeside', district: 'Tây Hồ',
-    name: 'HQ Au Co Street', googleMapsName: 'HQ Au Co Street',
-    blurb: 'Văn phòng dịch vụ và không gian làm việc chung HQ trên đường Âu Cơ, quận Tây Hồ, gần Hồ Tây.',
+    key: 'lakeside', street: 'Chùa Láng',
+    name: 'Since Tea Chùa Láng', googleMapsName: 'Since Tea Chùa Láng',
+    blurb: 'Quán trà và cà phê Since Tea ở số 82 phố Chùa Láng, gần phố Nguyễn Chí Thanh.',
     email: 'lakeside@roomly.example', phone: '0900000104',
-    address: '103 Âu Cơ, Tây Hồ, Hà Nội', latitude: 21.062892, longitude: 105.831906,
-    source: { label: IWG, url: 'https://www.regus.com/en/vn/8290' },
+    address: '82 Chùa Láng, Láng, Hà Nội', latitude: 21.023625, longitude: 105.805775,
+    source: { label: MAPS, url: 'https://www.google.com/maps/search/?api=1&query=Since+Tea+Ch%C3%B9a+L%C3%A1ng' },
   },
   {
-    key: 'haibatrung', district: 'Hai Bà Trưng',
-    name: 'Starbucks Bà Triệu', googleMapsName: 'Starbucks Bà Triệu',
-    blurb: 'Quán cà phê Starbucks trên phố Bà Triệu, quận Hai Bà Trưng.',
+    key: 'haibatrung', street: 'Huỳnh Thúc Kháng',
+    name: 'Nâu Coffee Roasters', googleMapsName: 'Nâu Coffee Roasters',
+    blurb: 'Quán cà phê rang xay Nâu Coffee Roasters ở số 7 Huỳnh Thúc Kháng, khu tập thể Nam Thành Công.',
     email: 'haibatrung@roomly.example', phone: '0900000105',
-    address: '314 Bà Triệu, Hai Bà Trưng, Hà Nội', latitude: 21.010844, longitude: 105.848957,
-    source: { label: STARBUCKS, url: 'https://www.starbucks.vn/store-locator' },
+    address: '7 Huỳnh Thúc Kháng, Láng, Hà Nội', latitude: 21.017184, longitude: 105.81336,
+    source: { label: MAPS, url: 'https://www.google.com/maps/search/?api=1&query=N%C3%A2u+Coffee+Roasters+7+Hu%E1%BB%B3nh+Th%C3%BAc+Kh%C3%A1ng' },
   },
   {
-    key: 'thanhxuan', district: 'Thanh Xuân',
-    name: 'Starbucks Royal City', googleMapsName: 'Starbucks Royal City',
-    blurb: 'Quán cà phê Starbucks tại tòa R3 khu Royal City, phố Nguyễn Trãi, quận Thanh Xuân.',
+    key: 'thanhxuan', street: 'Liễu Giai',
+    name: 'Starbucks Lotte Liễu Giai', googleMapsName: 'Starbucks Lotte Liễu Giai',
+    blurb: 'Quán cà phê Starbucks ở tầng 1 Lotte Center, số 54 Liễu Giai, đầu phía bắc phố Nguyễn Chí Thanh.',
     email: 'thanhxuan@roomly.example', phone: '0900000106',
-    address: 'Tòa R3 Royal City, 72 Nguyễn Trãi, Thanh Xuân, Hà Nội', latitude: 21.003042, longitude: 105.814942,
-    source: { label: STARBUCKS, url: 'https://www.starbucks.vn/store-locator' },
+    address: 'Tầng 1 Lotte Center, 54 Liễu Giai, Giảng Võ, Hà Nội', latitude: 21.031984, longitude: 105.812335,
+    source: { label: 'Starbucks Việt Nam — trang Tìm cửa hàng chính thức (LOTTE LIỄU GIAI)', url: 'https://www.starbucks.vn/store-locator' },
   },
 ].map((provider) => ({
   ...provider,
@@ -156,7 +179,7 @@ const photo = (id) => `https://images.unsplash.com/photo-${id}?w=1200&q=85&fit=c
 // later; the last four keys are newer rooms. Names, capacities, hours and amenities are invented.
 // Amenities are listed in the description because Room has no amenities column (no schema change).
 export const DEMO_ROOMS = [
-  // Hoàn Kiếm
+  // riverfront — Highlands Coffee VTV Inside (Nguyễn Chí Thanh)
   { key: 'atlas', provider: 'riverfront', name: 'Phòng Atlas', capacity: 8, openTime: '08:00', closeTime: '21:00',
     amenities: ['TV 65 inch', 'bảng trắng', 'Wi-Fi 300 Mbps', 'trà và cà phê'], photo: photo('1497366811353-6870744d04b2') },
   { key: 'studio-02', provider: 'riverfront', name: 'Studio 02', capacity: 4, openTime: '08:00', closeTime: '20:00',
@@ -165,7 +188,7 @@ export const DEMO_ROOMS = [
     amenities: ['máy chiếu', 'micro không dây', 'bảng trắng', 'cửa sổ nhìn ra phố'], photo: photo('1497366858526-0766cadbe8fa') },
   { key: 'focus', provider: 'riverfront', name: 'Focus Pod', capacity: 2, openTime: '07:00', closeTime: '22:00',
     amenities: ['vách cách âm', 'ổ cắm tại bàn', 'đèn đọc'], photo: photo('1497366412874-3415097a27e7') },
-  // Đống Đa
+  // greenpoint — Dreamplex Thai Ha (Thái Hà)
   { key: 'orchid', provider: 'greenpoint', name: 'Orchid Hall', capacity: 14, openTime: '08:00', closeTime: '21:00',
     amenities: ['máy chiếu', 'loa hội nghị', 'bảng trắng', 'bàn chữ U'], photo: photo('1497366216548-37526070297c') },
   { key: 'collab', provider: 'greenpoint', name: 'Collab Lab', capacity: 6, openTime: '08:00', closeTime: '20:00',
@@ -174,7 +197,7 @@ export const DEMO_ROOMS = [
     amenities: ['bàn tròn', 'màn hình 43 inch', 'cây xanh'], photo: photo('1527192491265-7e15c55b1ed2') },
   { key: 'lotus', provider: 'greenpoint', name: 'Lotus Room', capacity: 8, openTime: '08:00', closeTime: '21:00',
     amenities: ['TV 65 inch', 'camera hội nghị', 'bảng trắng'], photo: photo('1562664348-2188b99b5157') },
-  // Cầu Giấy
+  // midtown — Highlands Coffee Lancaster Ha Noi (Đường Láng)
   { key: 'central', provider: 'midtown', name: 'Central Room', capacity: 10, openTime: '08:00', closeTime: '22:00',
     amenities: ['TV 75 inch', 'hệ thống họp video', 'bảng trắng', 'Wi-Fi 500 Mbps'], photo: photo('1556761175-b413da4baf72') },
   { key: 'spark', provider: 'midtown', name: 'Spark Studio', capacity: 6, openTime: '09:00', closeTime: '21:00',
@@ -183,7 +206,7 @@ export const DEMO_ROOMS = [
     amenities: ['bàn họp gỗ', 'ghế da', 'TV 65 inch', 'phục vụ nước'], photo: photo('1519389950473-47ba0277781c') },
   { key: 'connect', provider: 'midtown', name: 'Connect Room', capacity: 4, openTime: '07:30', closeTime: '22:00',
     amenities: ['camera 4K', 'loa micro đa hướng', 'màn hình 50 inch'], photo: photo('1522071820081-009f0129c71c') },
-  // Tây Hồ
+  // lakeside — Since Tea Chùa Láng (Chùa Láng)
   { key: 'lake-view', provider: 'lakeside', name: 'Lake View', capacity: 10, openTime: '08:00', closeTime: '20:00',
     amenities: ['cửa kính nhìn ra hồ', 'TV 65 inch', 'bảng trắng'], photo: photo('1506784983877-45594efa4cbe') },
   { key: 'ocean', provider: 'lakeside', name: 'Ocean Room', capacity: 16, openTime: '08:00', closeTime: '21:00',
@@ -192,7 +215,7 @@ export const DEMO_ROOMS = [
     amenities: ['ban công', 'sofa', 'TV 50 inch'], photo: photo('1556761175-4b46a572b786') },
   { key: 'retreat', provider: 'lakeside', name: 'Retreat Room', capacity: 8, openTime: '09:00', closeTime: '18:00',
     amenities: ['ghế bệt và đệm ngồi', 'bảng flipchart', 'trà thảo mộc'], photo: photo('1531482615713-2afd69097998') },
-  // Hai Bà Trưng (two original rooms moved here, two newer rooms; keys kept for stable IDs)
+  // haibatrung — Nâu Coffee Roasters (Huỳnh Thúc Kháng) (two original rooms moved here, two newer rooms; keys kept for stable IDs)
   { key: 'riverside', provider: 'haibatrung', name: 'Phòng Phố Huế', capacity: 6, openTime: '08:00', closeTime: '21:00',
     amenities: ['TV 55 inch', 'bảng trắng', 'Wi-Fi'], photo: photo('1524758631624-e2822e304c36') },
   { key: 'nest', provider: 'haibatrung', name: 'Nest Pod', capacity: 2, openTime: '07:00', closeTime: '22:00',
@@ -201,7 +224,7 @@ export const DEMO_ROOMS = [
     amenities: ['bàn họp dài', 'TV 75 inch', 'hệ thống họp video', 'phục vụ nước'], photo: null },
   { key: 'loduc-hoasua', provider: 'haibatrung', name: 'Phòng Hoa Sữa', capacity: 3, openTime: '08:00', closeTime: '19:00',
     amenities: ['bàn tròn nhỏ', 'màn hình 32 inch', 'cửa sổ lớn'], photo: null },
-  // Thanh Xuân (two original rooms moved here, two newer rooms; keys kept for stable IDs)
+  // thanhxuan — Starbucks Lotte Liễu Giai (Liễu Giai) (two original rooms moved here, two newer rooms; keys kept for stable IDs)
   { key: 'summit', provider: 'thanhxuan', name: 'Summit Hall', capacity: 20, openTime: '08:00', closeTime: '21:00',
     amenities: ['máy chiếu laser', 'micro không dây', 'sân khấu nhỏ'], photo: photo('1517457373958-b7bdd4587205') },
   { key: 'workshop', provider: 'thanhxuan', name: 'Workshop Hall', capacity: 24, openTime: '08:00', closeTime: '22:00',

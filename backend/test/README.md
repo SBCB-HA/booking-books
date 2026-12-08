@@ -115,7 +115,11 @@ random disposable schema, never reads `.env`). It loads the original Ho Chi Minh
 plus a user-created provider, then checks that `scripts/update-demo-hanoi.mjs` writes nothing in
 dry-run mode, moves the demo data in place on `--apply`, keeps bookings and non-demo rows
 byte-identical, is idempotent, refuses unsafe cases (booking conflicts, demo rows turned into real
-data, contact clashes), and that `/rooms/search` then returns numeric coordinates and correct
-1/3/5 km radius results for the six verified venues. A second fixture starts from the fictional
-Hanoi "(Demo)" providers (the state of the hosted demo before the real venues) and checks that the
-move keeps provider IDs, contacts, room links, images and bookings unchanged.
+data, contact clashes), and that `/rooms/search` then returns numeric coordinates, returns the
+same rooms with or without a location (no radius), sorts them nearest first with correct Haversine
+distances from both Nguyễn Chí Thanh and a distant point, and still applies the capacity and
+opening-hours filters. A second fixture starts from the fictional Hanoi
+"(Demo)" providers and checks that the move keeps provider IDs, contacts, room links, images and
+bookings unchanged. A third starts from the six-district venues (the hosted demo before the
+Nguyễn Chí Thanh move) with a booking and a RoomBlock, and checks that only the six provider rows
+change: rooms, bookings, RoomBlocks and users stay identical and no duplicate rows appear.

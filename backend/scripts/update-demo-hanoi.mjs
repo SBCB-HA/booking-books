@@ -1,8 +1,9 @@
 // Bring the RoomLy demo dataset in line with scripts/demo-data.mjs, in place: six real, verified
-// Hanoi venues (name, address, coordinates) with simulated rooms, prices, availability and bookings.
-// Also rewrites provider and room descriptions; capacities, hours, prices and bookings are untouched.
-// Works from any earlier demo state: the original HCM data, the fictional Hanoi "(Demo)" providers,
-// or an empty database.
+// venues around Nguyễn Chí Thanh street, Hanoi (name, address, coordinates) with simulated rooms,
+// prices, availability and bookings. Provider name/description/address/coordinates are updated;
+// room rows are only written if they differ from demo-data.mjs (normally they already match), and
+// prices and bookings are never touched. Works from any earlier demo state: the original HCM data,
+// the fictional Hanoi "(Demo)" providers, the six-district Hanoi venues, or an empty database.
 //
 //   Preview (default, never writes):  node --env-file=<file> scripts/update-demo-hanoi.mjs
 //   Apply:                            node --env-file=<file> scripts/update-demo-hanoi.mjs --apply --confirm-host=<db host>
@@ -20,7 +21,10 @@
 //   never written by accident. No schema change, no migration, no exclusion-constraint change.
 import pg from 'pg';
 import { pathToFileURL } from 'node:url';
-import { DEMO_PROVIDERS, DEMO_ROOMS, DEMO_UI_NOTICE, directionsUrl } from './demo-data.mjs';
+import {
+  DEMO_AREA_MAX_KM, DEMO_PROVIDERS, DEMO_ROOMS, NGUYEN_CHI_THANH_REFERENCE, SITE_DISCLOSURE,
+  directionsUrl, distanceFromReferenceKm,
+} from './demo-data.mjs';
 import { planDemoUpdate, validateDataset } from './demo-plan.mjs';
 
 function parseArgs(argv) {
@@ -110,10 +114,13 @@ export async function runDemoUpdate({ connectionString, apply = false, log = con
     log(`Dữ liệu không phải demo (không bị đụng tới): ${others.providers} Provider, ${others.rooms} phòng; ${before.users} User, ${before.bookings} Booking, ${before.blocks} RoomBlock.`);
     if (others.extra_rooms_on_demo) log(`Lưu ý: ${others.extra_rooms_on_demo} phòng không phải demo đang thuộc Provider demo; giữ nguyên.`);
 
-    log(`\nGiao diện hiển thị nhãn "${DEMO_UI_NOTICE}"; mô tả phòng/Provider không lặp lại nhãn này.`);
+    log(`\nChân trang hiển thị "${SITE_DISCLOSURE}"; mô tả phòng/Provider không lặp lại nhãn này.`);
+    const ref = NGUYEN_CHI_THANH_REFERENCE;
+    log(`Khu vực demo: các địa điểm cách ${ref.label} (${ref.latitude}, ${ref.longitude}) tối đa ${DEMO_AREA_MAX_KM} km.`);
     log('Địa điểm thật và link chỉ đường để duyệt thủ công:');
     for (const p of DEMO_PROVIDERS) {
-      log(`  • ${p.district}: ${p.name} — ${p.address} (${p.latitude}, ${p.longitude})`);
+      log(`  • ${p.street}: ${p.name} — ${p.address} (${p.latitude}, ${p.longitude}) · cách ${distanceFromReferenceKm(p).toFixed(2)} km`);
+      log(`      Google Maps hiển thị: "${p.googleMapsName}"`);
       log(`      nguồn: ${p.source.url}`);
       log(`      Google Maps: ${directionsUrl(p)}`);
     }

@@ -9,8 +9,8 @@ function respond(items: unknown[]) {
 
 const base = {
   id: 'r1', name: 'Phòng Atlas', capacity: 8, description: null, imageUrl: null,
-  openTime: '08:00:00', closeTime: '21:00:00', providerId: 'p1', providerName: 'Spaces Belvedere',
-  address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', distanceKm: null,
+  openTime: '08:00:00', closeTime: '21:00:00', providerId: 'p1', providerName: 'Highlands Coffee VTV Inside',
+  address: '43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội', distanceKm: null,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -33,15 +33,16 @@ describe('searchRooms', () => {
     ]);
   });
 
-  it.each([1, 3, 5])('sends the origin and a %i km radius for nearby searches', async (radius) => {
+  it('sends only the origin for nearby searches (no radius: the backend sorts every room by distance)', async () => {
     const fetchMock = respond([]);
     await searchRooms({ startAt: '2027-01-04T10:00:00+07:00', endAt: '2027-01-04T11:00:00+07:00', minCapacity: 4,
-      latitude: 21.0285, longitude: 105.8521, radius });
+      latitude: 21.019873, longitude: 105.808345 });
     const params = new URL(String((fetchMock.mock.calls[0] as unknown[])[0])).searchParams;
     expect(Object.fromEntries(params)).toEqual({
       startAt: '2027-01-04T10:00:00+07:00', endAt: '2027-01-04T11:00:00+07:00', minCapacity: '4',
-      latitude: '21.0285', longitude: '105.8521', radius: String(radius),
+      latitude: '21.019873', longitude: '105.808345',
     });
+    expect(params.has('radius')).toBe(false);
   });
 
   it('omits location parameters for time-only searches', async () => {
@@ -54,9 +55,9 @@ describe('searchRooms', () => {
 
 describe('directionsTarget', () => {
   it('uses provider name and address, and drops the placeholder address', () => {
-    const base = { providerName: 'Spaces Belvedere', latitude: 21.020219, longitude: 105.85549 };
-    expect(directionsTarget({ ...base, address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội' }))
-      .toEqual({ name: 'Spaces Belvedere', address: '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', latitude: 21.020219, longitude: 105.85549 });
+    const base = { providerName: 'Highlands Coffee VTV Inside', latitude: 21.026134, longitude: 105.812195 };
+    expect(directionsTarget({ ...base, address: '43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội' }))
+      .toEqual({ name: 'Highlands Coffee VTV Inside', address: '43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội', latitude: 21.026134, longitude: 105.812195 });
     expect(directionsTarget({ ...base, address: UNKNOWN_ADDRESS })?.address).toBeNull();
     expect(directionsTarget({ ...base, address: 'x', latitude: null })).toBeNull();
   });

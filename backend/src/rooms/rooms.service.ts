@@ -50,9 +50,8 @@ export class RoomsService {
       || localStart.slice(0, 10) !== localEnd.slice(0, 10)) {
       throw new BadRequestException('Khung giờ phải ở tương lai, cùng ngày Việt Nam, dài 30–720 phút và đúng bước 15 phút');
     }
-    if ((dto.latitude == null) !== (dto.longitude == null)
-      || (dto.radius != null && dto.latitude == null)) {
-      throw new BadRequestException('Vị trí cần đủ latitude, longitude; bán kính chỉ dùng cùng vị trí');
+    if ((dto.latitude == null) !== (dto.longitude == null)) {
+      throw new BadRequestException('Vị trí cần đủ cả latitude và longitude');
     }
 
     const rooms = await this.rooms.createQueryBuilder('room')
@@ -80,20 +79,20 @@ export class RoomsService {
       providerName: string; address: string; latitude: number | null;
       longitude: number | null; distanceKm: number | null;
     }> = [];
+    // Location never removes a room: every room that passes the time, capacity, opening-hours and
+    // availability checks is returned. With a location, rooms are sorted by straight-line (Haversine)
+    // distance, nearest first; rooms whose provider has no coordinates come last with distanceKm null.
     for (const room of rooms) {
       const provider = room.provider;
       const location = providerLocation(provider);
-      if (dto.latitude == null) {
-        items.push({ ...this.toResponse(room), providerName: provider.name, address: provider.address, ...location, distanceKm: null });
-        continue;
-      }
-      if (location.latitude == null || location.longitude == null) continue;
-      const distance = distanceKm(dto.latitude, dto.longitude!, location.latitude, location.longitude);
-      if (distance > (dto.radius ?? 3)) continue;
-      items.push({ ...this.toResponse(room), providerName: provider.name, address: provider.address,
-        ...location, distanceKm: Math.round(distance * 100) / 100 });
+      const distance = dto.latitude == null || location.latitude == null || location.longitude == null
+        ? null
+        : Math.round(distanceKm(dto.latitude, dto.longitude!, location.latitude, location.longitude) * 100) / 100;
+      items.push({ ...this.toResponse(room), providerName: provider.name, address: provider.address, ...location, distanceKm: distance });
     }
-    if (dto.latitude != null) items.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0) || a.name.localeCompare(b.name));
+    if (dto.latitude != null) {
+      items.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity) || a.name.localeCompare(b.name));
+    }
     return { items, total: items.length };
   }
 

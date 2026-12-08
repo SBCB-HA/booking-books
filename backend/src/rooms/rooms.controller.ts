@@ -194,10 +194,9 @@ export class RoomsController {
   @ApiQuery({ name: 'startAt', required: true, description: 'ISO 8601 có múi giờ, ví dụ 2026-12-08T09:00:00+07:00' })
   @ApiQuery({ name: 'endAt', required: true, description: 'ISO 8601 có múi giờ' })
   @ApiQuery({ name: 'minCapacity', required: false, type: Number })
-  @ApiQuery({ name: 'latitude', required: false, type: Number })
-  @ApiQuery({ name: 'longitude', required: false, type: Number })
-  @ApiQuery({ name: 'radius', required: false, type: Number, description: 'Bán kính km; mặc định 3 khi có tọa độ' })
-  @ApiOkResponse({ description: 'Danh sách phòng trống; distanceKm là khoảng cách đường chim bay' })
+  @ApiQuery({ name: 'latitude', required: false, type: Number, description: 'Vĩ độ điểm tìm kiếm (−90…90); gửi cùng longitude' })
+  @ApiQuery({ name: 'longitude', required: false, type: Number, description: 'Kinh độ điểm tìm kiếm (−180…180); gửi cùng latitude' })
+  @ApiOkResponse({ description: 'Tất cả phòng trống phù hợp; khi có vị trí, sắp xếp theo khoảng cách đường chim bay (distanceKm) từ gần đến xa, không loại phòng vì khoảng cách' })
   @ApiBadRequestResponse({ description: 'Khung giờ hoặc vị trí không hợp lệ' })
   search(@Query() query: SearchRoomDTO) {
     return this.roomsService.searchAvailable(query);

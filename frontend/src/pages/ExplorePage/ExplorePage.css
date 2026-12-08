@@ -19,9 +19,7 @@
 .discovery-summary { display: grid; gap: 3px; margin-right: auto; }
 .discovery-summary strong { font-size: 14px; font-weight: 600; }
 .discovery-summary span { color: var(--muted); font-size: 12px; }
-.discovery-radius { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.discovery-radius select, .discovery-radius button { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); font: inherit; }
-.discovery-radius button { cursor: pointer; }
+.discovery-relocate { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .discovery-submit { min-height: 42px; padding: 8px 19px; border: 1px solid #1e5748; border-radius: 8px; background: #1e5748; color: white; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .discovery-submit:hover { background: #174638; }
 .discovery-form button:disabled { opacity: .55; cursor: not-allowed; }

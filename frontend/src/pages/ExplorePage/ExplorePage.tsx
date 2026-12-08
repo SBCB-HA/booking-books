@@ -39,12 +39,12 @@ function requestPosition(onPosition: (point: Origin) => void, onError: (message:
 
 type SearchParams = {
   date: string; startTime: string; durationMinutes: number; capacity: string;
-  locationMode: 'all' | 'near'; origin: Origin | null; radius: number;
+  locationMode: 'all' | 'near'; origin: Origin | null;
 };
 
 function searchKeyFor(params: SearchParams) {
   return JSON.stringify([params.date, params.startTime, params.durationMinutes, params.capacity,
-    params.locationMode, params.origin, params.radius]);
+    params.locationMode, params.origin]);
 }
 
 function RoomCard({ room, onView, selectedMinutes }: {
@@ -75,7 +75,6 @@ export default function ExplorePage() {
   const [startTime, setStartTime] = useState('09:00');
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [locationMode, setLocationMode] = useState<'all' | 'near'>('all');
-  const [radius, setRadius] = useState(3);
   // Search location: from geolocation or a map click. Changing it re-runs the search.
   const [origin, setOrigin] = useState<Origin | null>(null);
   // The customer's real position (blue dot). Only geolocation sets it; map clicks never move it.
@@ -103,7 +102,7 @@ export default function ExplorePage() {
   const rooms = !loading && result ? result.rooms : [];
   const total = !loading && result ? result.total : 0;
   const error = !loading && result ? result.error : '';
-  const searchParams: SearchParams = { date, startTime, durationMinutes, capacity, locationMode, origin, radius };
+  const searchParams: SearchParams = { date, startTime, durationMinutes, capacity, locationMode, origin };
   const searchKey = searchKeyFor(searchParams);
   const searching = pendingKey !== null;
   // Search mode starts with the first availability search and keeps the map mounted from then on.
@@ -165,7 +164,7 @@ export default function ExplorePage() {
     setPendingKey(key);
     try {
       const response = await searchRooms({ startAt, endAt, minCapacity: params.capacity ? Number(params.capacity) : undefined,
-        ...(params.locationMode === 'near' && params.origin ? { ...params.origin, radius: params.radius } : {}) }, controller.signal);
+        ...(params.locationMode === 'near' && params.origin ? params.origin : {}) }, controller.signal);
       if (seq !== searchSeq.current) return;
       setSearched({ key, rooms: response.items, error: '' });
     } catch (cause) {
@@ -236,10 +235,10 @@ export default function ExplorePage() {
       </div>
       <div className="discovery-actions">
         <div className="discovery-summary"><strong>{endTime ? `${startTime} – ${endTime}` : 'Khung giờ không hợp lệ'}</strong><span>Giờ Việt Nam · Kết quả cập nhật theo lịch đặt hiện tại</span></div>
-        {locationMode === 'near' && <div className="discovery-radius"><label htmlFor="discovery-radius">Bán kính</label><select id="discovery-radius" value={radius} onChange={(event) => setRadius(Number(event.target.value))}><option value="1">1 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button type="button" onClick={findNearby} disabled={locating}>{locating ? 'Đang lấy vị trí…' : 'Lấy lại vị trí'}</button></div>}
+        {locationMode === 'near' && <button type="button" className="discovery-relocate" onClick={findNearby} disabled={locating}>{locating ? 'Đang lấy vị trí…' : 'Lấy lại vị trí'}</button>}
         <button type="submit" className="discovery-submit" disabled={searching || locating}>{searching ? 'Đang tìm…' : 'Xem phòng trống'}</button>
       </div>
-      {locationMode === 'near' && origin && <p className="discovery-status">Đã chọn vị trí tìm kiếm · <button type="button" onClick={() => { setOrigin(null); setLocationMode('all'); }}>Bỏ vị trí</button></p>}
+      {locationMode === 'near' && origin && <p className="discovery-status">Đã chọn vị trí tìm kiếm · Phòng xếp từ gần đến xa · <button type="button" onClick={() => { setOrigin(null); setLocationMode('all'); }}>Bỏ vị trí</button></p>}
       {locationError && <p className="discovery-status" role="status">{locationError}</p>}
     </form>
     <section aria-labelledby="featured-rooms-title">
@@ -247,7 +246,7 @@ export default function ExplorePage() {
       {inSearchMode && !searchCurrent && !searchPending && <p role="status">Bộ lọc đã thay đổi. Nhấn “Xem phòng trống” để cập nhật kết quả.</p>}
       {displayError && <div className="explore-feedback" role="alert">{displayError} <button type="button" onClick={retryLoad} disabled={searching}>Thử lại</button></div>}
       {displayLoading && <p role="status">Đang tải danh sách phòng…</p>}
-      {(!inSearchMode || searchCurrent) && !displayLoading && !displayError && displayRooms.length === 0 && <p role="status">Chưa có phòng phù hợp. Hãy đổi khung giờ, sức chứa hoặc bán kính.</p>}
+      {(!inSearchMode || searchCurrent) && !displayLoading && !displayError && displayRooms.length === 0 && <p role="status">Chưa có phòng phù hợp. Hãy đổi khung giờ hoặc sức chứa.</p>}
       {inSearchMode && <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}><RoomMap rooms={displayRooms} origin={origin} loading={searchPending} status={mapStatus}
         userLocation={userLocation} locating={locatingUser} onLocateUser={locateUser}
         onChooseOrigin={chooseOriginOnMap}

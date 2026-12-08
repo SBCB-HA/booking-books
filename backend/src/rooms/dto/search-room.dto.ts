@@ -27,11 +27,4 @@ export class SearchRoomDTO {
   @Min(-180)
   @Max(180)
   longitude?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0.1)
-  @Max(50)
-  radius?: number;
 }

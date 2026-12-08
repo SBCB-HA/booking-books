@@ -112,7 +112,7 @@ describe('ExplorePage map search', () => {
     expect(screen.queryByText(/Dữ liệu demo/)).not.toBeInTheDocument();
   });
 
-  it('keeps the map mounted and auto-searches with the new origin, time range, capacity and radius', async () => {
+  it('keeps the map mounted and auto-searches with the new origin, time range and capacity', async () => {
     const user = renderPage();
     await user.selectOptions(screen.getByLabelText(/Sức chứa tối thiểu/), '8');
     await firstSearch(user, ['a']);
@@ -124,7 +124,8 @@ describe('ExplorePage map search', () => {
 
     expect(mocks.searchRooms).toHaveBeenCalledTimes(2);
     const [query, signal] = mocks.searchRooms.mock.calls[1];
-    expect(query).toMatchObject({ minCapacity: 8, latitude: 21.01, longitude: 105.81, radius: 3 });
+    expect(query).toMatchObject({ minCapacity: 8, latitude: 21.01, longitude: 105.81 });
+    expect(query).not.toHaveProperty('radius');
     expect(query.startAt).toMatch(/T09:00:00\+07:00$/);
     expect(query.endAt).toMatch(/T10:00:00\+07:00$/);
     expect(signal).toBeInstanceOf(AbortSignal);
@@ -146,19 +147,22 @@ describe('ExplorePage map search', () => {
     expect(mocks.mapUnmounts).toBe(0);
   });
 
-  it('uses the selected radius for map-picked locations', async () => {
+  it('has no radius selector; each map click searches again around the new point', async () => {
     const user = renderPage();
     await firstSearch(user, ['a']);
+    expect(screen.queryByLabelText(/Bán kính/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\b[135] km\b/)).not.toBeInTheDocument();
     mocks.searchRooms.mockResolvedValueOnce(results('b'));
     await user.click(screen.getByRole('button', { name: 'pick-1' }));
     await waitFor(() => expect(markerNames()).toEqual(['Phòng b']));
+    expect(screen.getByText(/Phòng xếp từ gần đến xa/)).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText('Bán kính'), '5');
     mocks.searchRooms.mockResolvedValueOnce(results('c'));
     await user.click(screen.getByRole('button', { name: 'pick-2' }));
 
     await waitFor(() => expect(markerNames()).toEqual(['Phòng c']));
-    expect(mocks.searchRooms.mock.calls[2][0]).toMatchObject({ latitude: 21.05, longitude: 105.85, radius: 5 });
+    expect(mocks.searchRooms.mock.calls[2][0]).toMatchObject({ latitude: 21.05, longitude: 105.85 });
+    expect(mocks.searchRooms.mock.calls[2][0]).not.toHaveProperty('radius');
     expect(mocks.mapUnmounts).toBe(0);
   });
 

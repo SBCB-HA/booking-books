@@ -9,7 +9,7 @@ Roomly is a web application that lets customers find meeting rooms, check availa
 **Customer journey:**
 
 1. Choose a date, start time, duration, and minimum capacity, then click **Show available rooms**.
-2. Optionally narrow the results to 1, 3, or 5 km around your current position, or click the map to search around another point.
+2. Optionally use your current position, or click the map to choose another point; the same rooms are then listed from nearest to farthest.
 3. Compare the available rooms on the map and in the result cards; open a provider marker for its address, its available rooms, and a Google Maps directions link.
 4. Open a room, confirm the time slot and guest count, and submit a booking. It starts as `PENDING` and already holds the slot.
 5. Staff confirm or reject the request; the customer follows the status and can cancel under the cancellation policy.
@@ -22,7 +22,7 @@ Roomly is a web application that lets customers find meeting rooms, check availa
 
 This README summarizes how to run the system and what it currently supports. The software specification provides detailed rules, business examples, and unit test cases.
 
-**Current public demo:** the frontend is hosted on Vercel at <https://roomly-ten-mu.vercel.app>. The rewrite in [`frontend/vercel.json`](frontend/vercel.json) forwards `/api` requests to the backend on Render (`https://booking-books.onrender.com`), which is built from [`backend/Dockerfile`](backend/Dockerfile) and uses a Neon PostgreSQL database. On every start, the backend container runs `typeorm migration:run` and only then starts the API, so pending migrations are applied automatically on deploy; a failed migration stops the start. This is separate from the single-server Docker Compose production example below; that example does not describe how the current public demo is hosted. The public demo database still holds the earlier fictional Hanoi providers (names ending in “(Demo)”) until the reviewed update below is applied; the repository dataset now uses six real Hanoi venues, described under [Demo data](#demo-data). The Provider-coordinate migration adds nullable columns; it does not invent locations for existing providers, which is why demo providers created before it have no map markers. To bring an existing demo database to the current dataset in place, use `scripts/update-demo-hanoi.mjs` as described in [Updating existing demo data](#updating-existing-demo-data). For real venues, sign in as STAFF/ADMIN, open **Providers**, and enter the actual address and matching latitude/longitude.
+**Current public demo:** the frontend is hosted on Vercel at <https://roomly-ten-mu.vercel.app>. The rewrite in [`frontend/vercel.json`](frontend/vercel.json) forwards `/api` requests to the backend on Render (`https://booking-books.onrender.com`), which is built from [`backend/Dockerfile`](backend/Dockerfile) and uses a Neon PostgreSQL database. On every start, the backend container runs `typeorm migration:run` and only then starts the API, so pending migrations are applied automatically on deploy; a failed migration stops the start. This is separate from the single-server Docker Compose production example below; that example does not describe how the current public demo is hosted. The repository dataset now places all six demo providers around Nguyễn Chí Thanh street (see [Demo data](#demo-data)); the public demo database keeps the previous six-district Hanoi venues until the reviewed update below is applied. The Provider-coordinate migration adds nullable columns; it does not invent locations for existing providers, which is why demo providers created before it have no map markers. To bring an existing demo database to the current dataset in place, use `scripts/update-demo-hanoi.mjs` as described in [Updating existing demo data](#updating-existing-demo-data). For real venues, sign in as STAFF/ADMIN, open **Providers**, and enter the actual address and matching latitude/longitude.
 
 ## Main features
 
@@ -34,9 +34,9 @@ This README summarizes how to run the system and what it currently supports. The
 
 ### Room discovery by time and location
 
-On the room exploration page, choose a date, start time, duration, and minimum capacity. `GET /rooms/search` returns only active rooms from active providers that cover the full time range and have no overlapping `PENDING`/`CONFIRMED` booking or RoomBlock. Adjacent intervals are allowed. The map and room list use the same response. With browser location permission, **Near me** filters to a 1, 3, or 5 km radius around the user and sorts by straight-line (haversine) distance; the backend computes the distance from each provider's coordinates and drops providers outside the radius. STAFF/ADMIN can enter optional latitude and longitude together in the Provider form; locations without coordinates remain in time-only results but do not appear as map markers or nearby results. The map is drawn with [Leaflet](https://leafletjs.com/) (through `react-leaflet`) on OpenStreetMap tiles with attribution; [the OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) applies. The six demo venues are real places whose name, address and coordinates were checked on 2026-12-08 (see [Demo data](#demo-data)); their rooms, prices, availability and bookings are simulated.
+On the room exploration page, choose a date, start time, duration, and minimum capacity. `GET /rooms/search` returns only active rooms from active providers that cover the full time range and have no overlapping `PENDING`/`CONFIRMED` booking or RoomBlock. Adjacent intervals are allowed. The map and room list use the same response. With browser location permission (**Near me**) or a point clicked on the map, the backend computes the straight-line (Haversine, R = 6371 km) distance from that point to each provider and sorts the rooms from nearest to farthest. **There is no radius: distance never removes a room**, so a point far from the demo area still gets every available room, just with larger distances. STAFF/ADMIN can enter optional latitude and longitude together in the Provider form; rooms of providers without coordinates are still returned (last, with `distanceKm: null`) but do not appear as map markers. The map is drawn with [Leaflet](https://leafletjs.com/) (through `react-leaflet`) on OpenStreetMap tiles with attribution; [the OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) applies. The six demo venues are real places within 1.5 km of Nguyễn Chí Thanh street whose name, address and coordinates were checked on 2026-12-08 (see [Demo data](#demo-data)); their rooms, prices, availability and bookings are simulated.
 
-**Interactive map selection.** After the first search, the map stays on the page. Clicking an empty part of the map sets that point as the search origin, shows a marker there, switches the location mode to nearby search, and immediately searches again with the current date, time range, capacity, and radius — without reloading the page or resetting the map view. Clicks on provider markers, popups, and map controls, and a click that only closes an open popup, never move the search origin. The map frames the results once; later updates keep the user's zoom and position (an origin outside the visible area is panned into view).
+**Interactive map selection.** After the first search, the map stays on the page. Clicking an empty part of the map sets that point as the search origin, shows a marker there, switches the location mode to nearby search, and immediately searches again with the current date, time range and capacity — without reloading the page or resetting the map view. Clicks on provider markers, popups, and map controls, and a click that only closes an open popup, never move the search origin. The map frames the results once; later updates keep the user's zoom and position (an origin outside the visible area is panned into view).
 
 **Stale results and request handling.** Each availability search cancels the previous one (`AbortController`) and carries a sequence number, so a slow older response or error can never overwrite a newer result. While a search is running, earlier rooms and markers are hidden and the map shows a loading status; if the user changes a filter by hand, the old results are hidden with a prompt to search again, so outdated availability is never shown as current. A failed search keeps the map, shows the error, and **Retry** repeats the same search.
 
@@ -93,10 +93,9 @@ The backend serves JSON over HTTP; interactive documentation is at `/docs` (Swag
 | `startAt`, `endAt` | yes | ISO 8601 with a time-zone offset; future; same Vietnam calendar day; 30–720 minutes; 15-minute steps |
 | `minCapacity` | no | integer ≥ 1 |
 | `latitude`, `longitude` | no | send both or neither; −90…90 and −180…180 |
-| `radius` | no | kilometres, 0.1–50, only together with a location; default 3 (the interface offers 1, 3, and 5) |
 
 ```http
-GET /rooms/search?startAt=2026-12-10T09:00:00%2B07:00&endAt=2026-12-10T10:00:00%2B07:00&minCapacity=4&latitude=21.0285&longitude=105.8521&radius=1
+GET /rooms/search?startAt=2026-12-10T09:00:00%2B07:00&endAt=2026-12-10T10:00:00%2B07:00&minCapacity=4&latitude=21.019873&longitude=105.808345
 ```
 
 ```json
@@ -105,11 +104,11 @@ GET /rooms/search?startAt=2026-12-10T09:00:00%2B07:00&endAt=2026-12-10T10:00:00%
     {
       "id": "77df4f59-…",
       "providerId": "610a6217-c5dd-5600-a2f5-e15e334485c4",
-      "providerName": "Spaces Belvedere",
-      "address": "28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội",
-      "latitude": 21.020219,
-      "longitude": 105.85549,
-      "distanceKm": 0.99,
+      "providerName": "Highlands Coffee VTV Inside",
+      "address": "43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội",
+      "latitude": 21.026134,
+      "longitude": 105.812195,
+      "distanceKm": 0.8,
       "name": "Phòng Atlas",
       "description": "Phòng họp cỡ vừa cho tối đa 8 người, bố trí một bàn họp chữ nhật đặt đối diện TV 65 inch. …",
       "capacity": 8,
@@ -125,7 +124,7 @@ GET /rooms/search?startAt=2026-12-10T09:00:00%2B07:00&endAt=2026-12-10T10:00:00%
 }
 ```
 
-`latitude`/`longitude` are numbers, or `null` when the provider has no coordinates. `distanceKm` is `null` for time-only searches; with a location, results are sorted by distance. Invalid time ranges or incomplete locations return 400. The response is a snapshot: `POST /bookings` checks availability again and may return 409.
+`latitude`/`longitude` are numbers, or `null` when the provider has no coordinates. `distanceKm` is `null` for time-only searches; with a location, every matching room is returned, sorted by distance (nearest first; rooms without provider coordinates last). The `radius` parameter was removed: requests that still send it get 400 because unknown query parameters are rejected. Invalid time ranges or incomplete locations return 400. The response is a snapshot: `POST /bookings` checks availability again and may return 409.
 
 ## Technology and project structure
 
@@ -196,22 +195,24 @@ To grant ADMIN instead, use `SET role = 'ADMIN'` for the registered account. Ent
 
 ### Demo data
 
-When you run `docker compose up --build -d`, the `seed` service runs automatically after migration and before the backend. It adds 6 demo providers in Hanoi, one per district (Hoàn Kiếm, Hai Bà Trưng, Đống Đa, Cầu Giấy, Thanh Xuân, Tây Hồ), 4 simulated rooms each (24 active rooms), and 2 shared RoomBlocks. The dataset lives in [`backend/scripts/demo-data.mjs`](backend/scripts/demo-data.mjs).
+When you run `docker compose up --build -d`, the `seed` service runs automatically after migration and before the backend. It adds 6 demo providers around **Nguyễn Chí Thanh street, Hanoi**, 4 simulated rooms each (24 active rooms), and 2 shared RoomBlocks. The dataset lives in [`backend/scripts/demo-data.mjs`](backend/scripts/demo-data.mjs).
 
-The providers are **real, publicly listed coworking spaces and coffee shops**, so map markers and directions point at places that exist. Their name, address and coordinates were verified on 2026-12-08:
+The providers are **real, publicly listed coworking spaces and coffee shops**, so map markers and directions point at places that exist. All six are within 0.5–1.5 km of the reference point, the Nguyễn Chí Thanh – Huỳnh Thúc Kháng junction (21.019873, 105.808345); the dataset check refuses any venue more than 3 km from it, so the demo stays focused on this area. Name, address and coordinates were verified on 2026-12-08:
 
-| District (pre-2025) | Provider name (= Google Maps place) | Address | Latitude, longitude | Coordinate source |
-| --- | --- | --- | --- | --- |
-| Hoàn Kiếm | Spaces Belvedere | 28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội | 21.020219, 105.85549 | [IWG centre page](https://www.regus.com/en/vn/5041) |
-| Hai Bà Trưng | Starbucks Bà Triệu | 314 Bà Triệu, Hai Bà Trưng, Hà Nội | 21.010844, 105.848957 | [Starbucks VN store locator](https://www.starbucks.vn/store-locator) |
-| Đống Đa | Starbucks – Viet Tower | Viet Tower, 1-2 Thái Hà, Đống Đa, Hà Nội | 21.00914, 105.823802 | [Starbucks VN store locator](https://www.starbucks.vn/store-locator) |
-| Cầu Giấy | Regus Cau Giay | Tòa UDIC N04, Hoàng Đạo Thúy, Cầu Giấy, Hà Nội | 21.008744, 105.8007 | [IWG centre page](https://www.regus.com/en/vn/8679) |
-| Thanh Xuân | Starbucks Royal City | Tòa R3 Royal City, 72 Nguyễn Trãi, Thanh Xuân, Hà Nội | 21.003042, 105.814942 | [Starbucks VN store locator](https://www.starbucks.vn/store-locator) |
-| Tây Hồ | HQ Au Co Street | 103 Âu Cơ, Tây Hồ, Hà Nội | 21.062892, 105.831906 | [IWG centre page](https://www.regus.com/en/vn/8290) |
+| Street | Provider name | Address | Latitude, longitude | Distance from reference | Source |
+| --- | --- | --- | --- | --- | --- |
+| Chùa Láng | Since Tea Chùa Láng | 82 Chùa Láng, Láng, Hà Nội | 21.023625, 105.805775 | 0.50 km | Google Maps place |
+| Huỳnh Thúc Kháng | Nâu Coffee Roasters | 7 Huỳnh Thúc Kháng, Láng, Hà Nội | 21.017184, 105.81336 | 0.60 km | Google Maps place |
+| Nguyễn Chí Thanh | Highlands Coffee VTV Inside | 43 Nguyễn Chí Thanh, Giảng Võ, Hà Nội | 21.026134, 105.812195 | 0.80 km | Google Maps place (“Highlands Coffee HC VTV Inside - HN”) |
+| Đường Láng | Highlands Coffee Lancaster Ha Noi | 1152–1154 Đường Láng, Láng, Hà Nội | 21.026247, 105.799238 | 1.18 km | Google Maps place |
+| Liễu Giai | Starbucks Lotte Liễu Giai | Tầng 1 Lotte Center, 54 Liễu Giai, Giảng Võ, Hà Nội | 21.031984, 105.812335 | 1.41 km | [Starbucks VN store locator](https://www.starbucks.vn/store-locator) |
+| Thái Hà | Dreamplex Thai Ha | 174 Thái Hà, Đống Đa, Hà Nội | 21.012966, 105.82036 | 1.46 km | [Dreamplex location page](https://dreamplex.co/en/locations/hanoi/dong-da-district/thai-ha/) + Google Maps place |
 
-How they were checked: the address and coordinates come from each operator's own public location page (IWG publishes schema.org `GeoCoordinates` on its centre pages; Starbucks Vietnam publishes coordinates in its store locator). Each RoomLy directions link was then opened in Google Maps to confirm it resolves to the place with exactly that name; Google's pin was 0–51 m from the stored coordinates. No Google Maps data was copied and no paid Google API is used. Hanoi merged its districts into larger wards on 2025-07-01, so Google Maps may show the new ward name (for example “Yên Hòa” for the Cầu Giấy venue); the table keeps the older district names that the demo uses to spread venues across the city.
+How they were checked: coordinates are the pin of each Google Maps place (Starbucks: the coordinates published in its own store locator, 12 m from Google's pin); addresses follow the Google Maps listing, which uses the ward names in force since Hanoi's 2025-07-01 administrative merger. Each RoomLy directions link (name + address) was opened in Google Maps on 2026-12-08 and resolved to the same place as the place page. Distances are straight-line Haversine distances (R = 6371 km), the same formula as the search API. No Google Maps data is stored beyond these six names, addresses and coordinates, and no paid Google API is used. Room names were kept for stable data, so a few still sound like their old locations (for example “Lake View”, “Phòng Phố Huế”).
 
-**Everything bookable is simulated.** Rooms, amenities, opening hours, prices, availability and bookings are invented, and **none of these businesses partner with RoomLy**. Descriptions stay clean: each provider has a one-line factual description of the venue, and each of the 24 rooms has its own hand-written Vietnamese description (purpose, capacity, layout, suitable activities and every amenity from its data) that never names the real venue. Instead, the app shows one short notice, **“Dữ liệu demo – Không hỗ trợ đặt chỗ thực tế”**, on the explore page, in each map popup, on the room page and on the bookings page. Provider emails (`@roomly.example`) and phone numbers are placeholders, so nobody can contact the real business through RoomLy. Room amenities are listed in the room description (Room has no amenities column). New and existing users therefore see the same room list; **you do not need to create a CUSTOMER first or reseed on every login**. The script does not create accounts or change roles, and it refuses to run when `NODE_ENV=production`.
+**Current data coverage.** The dataset focuses on the Nguyễn Chí Thanh area, so search results always come from these six venues. From a point near Nguyễn Chí Thanh the nearest venue is 0.5 km away; from a distant point (for example Long Biên) the same rooms are still listed, about 8–10 km away, nearest first. Staff can cover more areas by adding a provider with latitude and longitude and then its rooms; the search code does not change.
+
+**Everything bookable is simulated.** Rooms, amenities, opening hours, prices, availability and bookings are invented, and **none of these businesses partner with RoomLy**. Descriptions stay clean: each provider has a one-line factual description of the venue, and each of the 24 rooms has its own hand-written Vietnamese description (purpose, capacity, layout, suitable activities and every amenity from its data) that never names the real venue. Instead, the app shows one short disclosure in the global footer, **“Bản demo – đặt phòng chỉ là mô phỏng.”** Provider emails (`@roomly.example`) and phone numbers are placeholders, so nobody can contact the real business through RoomLy. Room amenities are listed in the room description (Room has no amenities column). New and existing users therefore see the same room list; **you do not need to create a CUSTOMER first or reseed on every login**. The script does not create accounts or change roles, and it refuses to run when `NODE_ENV=production`.
 
 You can check or rerun it manually. Demo records have fixed IDs, so rerunning the script does not create duplicates:
 
@@ -230,13 +231,14 @@ Sample bookings are assigned only to the selected account on the first run; the 
 
 ### Updating existing demo data
 
-`seed-demo.mjs` only inserts missing rows. A database that already holds an older demo dataset — the original Ho Chi Minh City data without coordinates, or the fictional Hanoi providers whose names end in “(Demo)” — is updated in place by [`backend/scripts/update-demo-hanoi.mjs`](backend/scripts/update-demo-hanoi.mjs):
+`seed-demo.mjs` only inserts missing rows. A database that already holds an older demo dataset — the original Ho Chi Minh City data without coordinates, the fictional Hanoi providers whose names end in “(Demo)”, or the six-district Hanoi venues used until December 2026 — is updated in place by [`backend/scripts/update-demo-hanoi.mjs`](backend/scripts/update-demo-hanoi.mjs):
 
 - It touches only rows with the fixed demo IDs, and stops if a demo provider no longer has a `@roomly.example` email, if a demo room belongs to a non-demo provider, if another provider already uses a demo email/phone, or if new capacity/opening hours would invalidate an active future booking.
 - It updates rows instead of deleting them, so bookings, RoomBlocks, users and booking history stay attached. Four original rooms move to the two new demo providers (their bookings move with them); four rooms are added. Existing room images and the legacy price column are kept.
 - It runs in one transaction, locks the demo Provider/Room rows (serializing with booking creation), verifies that bookings, users, RoomBlocks and non-demo rows are unchanged, and only then commits. Running it again changes nothing.
 - Without `--apply` it is a dry run: it performs the same writes and rolls them back, printing every change plus each venue's source page and Google Maps link for manual review. `--apply` additionally requires `--confirm-host=<database host>` matching `DATABASE_URL`.
-- Provider IDs, emails, phones, room IDs, room images, capacities, hours, the legacy price column and every booking stay the same. Only provider name/description/address/coordinates and room descriptions change (plus one room name, “Lò Đúc Boardroom” → “Boardroom 12”, which no longer fits its venue).
+- Provider IDs, emails, phones, room IDs, room images, capacities, hours, the legacy price column and every booking stay the same. From the six-district dataset, only the six provider rows change (name, description, address, coordinates); the dry run lists every room as unchanged. From older datasets, room descriptions also change (plus one room name, “Lò Đúc Boardroom” → “Boardroom 12”).
+- The dry run also prints each venue's distance from the Nguyễn Chí Thanh reference point; the dataset check refuses any venue farther than 3 km.
 
 ```bash
 cd backend
@@ -244,7 +246,7 @@ node --env-file=.env scripts/update-demo-hanoi.mjs                              
 node --env-file=.env scripts/update-demo-hanoi.mjs --apply --confirm-host=localhost  # apply
 ```
 
-For the hosted demo database (Neon), keep the connection string in an ignored env file such as `backend/.env.neon` (never commit it), back the database up first (a Neon branch or `pg_dump -Fc`), run the preview, and then apply with `--confirm-host` set to the host the preview prints. A later preview should report that nothing needs to change. **Status (2026-12-08):** the hosted demo database still holds the fictional “(Demo)” Hanoi providers; the switch to the six real venues has been prepared and tested on disposable PostgreSQL schemas but **not applied to Neon yet**, pending review of the dataset above.
+For the hosted demo database (Neon), keep the connection string in an ignored env file such as `backend/.env.neon` (never commit it), back the database up first (a Neon branch or `pg_dump -Fc`), run the preview, and then apply with `--confirm-host` set to the host the preview prints. A later preview should report that nothing needs to change. **Status (2026-12-08):** the hosted demo database holds the six-district Hanoi venues; the move to Nguyễn Chí Thanh has been prepared and tested on local PostgreSQL (real migrations, dry run: 6 provider changes, 0 room changes) but **not applied to Neon yet**, pending review of the dataset above.
 
 No migration is needed: the coordinate columns already exist, and the script does not change the schema or the booking exclusion constraint.
 
@@ -378,7 +380,7 @@ npm run build     # includes the TypeScript type check
 
 A basic manual flow is: CUSTOMER creates a `PENDING` booking → STAFF confirms it → CUSTOMER sees `CONFIRMED`. You can also test room blocks, cancellation rules, password reset, and rejection of an old JWT after logout.
 
-Backend unit tests use Jest and are located in `backend/src/**/*.spec.ts`. Run `npm test` from `backend/` to check authentication, authorization, providers, rooms (including time-based search, coordinate output, and 1/3/5 km radius filtering), bookings, room blocks, and error codes. These tests mock dependencies where appropriate and do not require a running database. The specification has a separate section describing test groups, inputs, and expected results. `npm run test:demo-data` checks the Hanoi demo dataset (exact verified names, addresses and coordinates; unique room descriptions that state capacity and every amenity and contain no notice text; directions links) and the update planner without a database.
+Backend unit tests use Jest and are located in `backend/src/**/*.spec.ts`. Run `npm test` from `backend/` to check authentication, authorization, providers, rooms (including time-based search, coordinate output, Haversine distance sorting without a radius, and rejection of the removed `radius` parameter), bookings, room blocks, and error codes. These tests mock dependencies where appropriate and do not require a running database. The specification has a separate section describing test groups, inputs, and expected results. `npm run test:demo-data` checks the Hanoi demo dataset (exact verified names, addresses and coordinates; unique room descriptions that state capacity and every amenity and contain no notice text; directions links) and the update planner without a database.
 
 Frontend tests use Vitest, Testing Library, and jsdom (`frontend/src/**/*.test.ts(x)`). They cover the room exploration page (the map stays mounted when a location is picked, automatic search with the current filters, stale-response and abort handling, error and retry, hidden outdated results), the map component (marker and popup clicks do not move the origin, viewport preservation, provider popups with address, rooms, and directions link), the search API mapping, and the Google Maps Directions URL. Leaflet itself is replaced by a test double in these tests.
 

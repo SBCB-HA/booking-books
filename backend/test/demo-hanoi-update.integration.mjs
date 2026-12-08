@@ -16,7 +16,9 @@ import { Booking } from '../dist/bookings/entities/booking.entity.js';
 import { RoomBlock } from '../dist/room-blocks/entities/room-block.entity/room-block.entity.js';
 import { RoomsService } from '../dist/rooms/rooms.service.js';
 import { SearchRoomDTO } from '../dist/rooms/dto/search-room.dto.js';
-import { DEMO_PROVIDERS, DEMO_ROOMS, ORIGINAL_ROOM_KEYS, seedId } from '../scripts/demo-data.mjs';
+import {
+  DEMO_PROVIDERS, DEMO_ROOMS, NGUYEN_CHI_THANH_REFERENCE, ORIGINAL_ROOM_KEYS, distanceFromReferenceKm, seedId,
+} from '../scripts/demo-data.mjs';
 
 const database = process.env.DEMO_TEST_DATABASE;
 if (!database || !database.endsWith('_test')) throw new Error('Set DEMO_TEST_DATABASE to a dedicated database ending in _test.');
@@ -99,8 +101,8 @@ await test('dry-run reports changes but writes nothing', async (t) => {
   const result = await cli(connectionString);
   assert.equal(result.code, 0, result.out);
   assert.match(result.out, /DRY-RUN hợp lệ, chưa lưu: 30 thay đổi/);
-  assert.match(result.out, /latitude: null → 21\.020219/);
-  assert.match(result.out, /Google Maps: https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=Spaces\+Belvedere/);
+  assert.match(result.out, /latitude: null → 21\.026134/);
+  assert.match(result.out, /Google Maps: https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=Highlands\+Coffee\+VTV\+Inside/);
   assert.equal(await snapshot(source, 'SELECT * FROM "Providers" ORDER BY id'), before);
 });
 
@@ -176,7 +178,7 @@ await test('creates the full dataset on an empty database', async (t) => {
   assert.equal(n, 24);
 });
 
-await test('room search returns markers data and honours time, 1/3/5 km radius after the update', async (t) => {
+await test('room search returns marker data, honours time, capacity and hours, and sorts by distance without a radius', async (t) => {
   const { source, connectionString } = await freshSchema(t);
   assert.equal((await cli(connectionString, applyArgs)).code, 0);
   const service = new RoomsService(source.getRepository(Room));
@@ -199,17 +201,32 @@ await test('room search returns markers data and honours time, 1/3/5 km radius a
   const adjacent = await search({ startAt: at(2, '11:00'), endAt: at(2, '12:00') });
   assert.ok(adjacent.items.some((item) => item.id === seedId('room:atlas')));
 
-  // Around Hoan Kiem Lake. The real provider (21.03, 105.85) is ~0.2 km away and counts too.
-  const lake = { latitude: 21.0285, longitude: 105.8521 };
-  const providersWithin = async (radius) => [...new Set((await search({ ...lake, radius })).items.map((item) => item.providerName))].sort();
-  // Verified venues: Spaces Belvedere 0.99 km, Starbucks Bà Triệu 1.99, Starbucks – Viet Tower 3.64,
-  // HQ Au Co Street 4.36, Starbucks Royal City 4.78, Regus Cau Giay 5.77 (outside 5 km).
-  assert.deepEqual(await providersWithin(1), ['Công ty Thật', 'Spaces Belvedere']);
-  assert.deepEqual(await providersWithin(3), ['Công ty Thật', 'Spaces Belvedere', 'Starbucks Bà Triệu']);
-  assert.deepEqual(await providersWithin(5), ['Công ty Thật', 'HQ Au Co Street', 'Spaces Belvedere', 'Starbucks Bà Triệu',
-    'Starbucks Royal City', 'Starbucks – Viet Tower']);
-  const near = await search({ ...lake, radius: 5 });
+  // Around the Nguyễn Chí Thanh – Huỳnh Thúc Kháng junction. Verified venues: Since Tea Chùa Láng 0.50 km,
+  // Nâu Coffee Roasters 0.60, Highlands Coffee VTV Inside 0.80, Highlands Coffee Lancaster Ha Noi 1.18,
+  // Starbucks Lotte Liễu Giai 1.41, Dreamplex Thai Ha 1.46. The real provider (21.03, 105.85) is 4.47 km away.
+  // Distance only sorts; it never removes a room.
+  const nct = { latitude: NGUYEN_CHI_THANH_REFERENCE.latitude, longitude: NGUYEN_CHI_THANH_REFERENCE.longitude };
+  const providerOrder = (items) => [...new Map(items.map((item) => [item.providerName, true])).keys()];
+  const near = await search(nct);
+  assert.equal(near.total, all.total, 'a location returns the same rooms as a time-only search');
+  assert.deepEqual(providerOrder(near.items), ['Since Tea Chùa Láng', 'Nâu Coffee Roasters', 'Highlands Coffee VTV Inside',
+    'Highlands Coffee Lancaster Ha Noi', 'Starbucks Lotte Liễu Giai', 'Dreamplex Thai Ha', 'Công ty Thật']);
   assert.deepEqual(near.items.map((item) => item.distanceKm), near.items.map((item) => item.distanceKm).sort((a, b) => a - b));
+  for (const item of near.items.filter((i) => i.providerName !== 'Công ty Thật')) {
+    const p = DEMO_PROVIDERS.find((provider) => provider.id === item.providerId);
+    assert.equal(item.distanceKm, Math.round(distanceFromReferenceKm(p) * 100) / 100, `${p.name}: Haversine distance`);
+  }
+  // A distant point (Long Biên, ~8 km away) still returns every available room, nearest first.
+  const far = await search({ latitude: 21.0466, longitude: 105.889 });
+  assert.equal(far.total, all.total);
+  assert.ok(far.items.every((item) => item.distanceKm > 3));
+  assert.deepEqual(far.items.map((item) => item.distanceKm), far.items.map((item) => item.distanceKm).sort((a, b) => a - b));
+  // Capacity still filters: only rooms for 16+ people remain.
+  const big = await search({ ...nct, minCapacity: 16 });
+  assert.ok(big.items.length > 0 && big.items.every((item) => item.capacity >= 16));
+  // Opening hours still filter: an evening slot after most rooms close.
+  const late = await search({ ...nct, startAt: at(2, '21:30'), endAt: at(2, '22:00') });
+  assert.ok(late.items.every((item) => item.closeTime.slice(0, 5) >= '22:00'));
 });
 
 // The fictional Hanoi dataset that production had before the real venues (Dec 2026).
@@ -245,7 +262,7 @@ await test('moves the fictional "(Demo)" Hanoi providers to the verified venues,
   const preview = await cli(connectionString);
   assert.equal(preview.code, 0, preview.out);
   assert.match(preview.out, /DRY-RUN hợp lệ, chưa lưu: 30 thay đổi \(0 Provider mới, 6 Provider sửa, 0 phòng mới, 24 phòng sửa\)/);
-  assert.match(preview.out, /name: "Hồ Gươm Meeting Loft \(Demo\)" → "Spaces Belvedere"/);
+  assert.match(preview.out, /name: "Hồ Gươm Meeting Loft \(Demo\)" → "Highlands Coffee VTV Inside"/);
   const [{ n: unchanged }] = await source.query(`SELECT count(*)::int AS n FROM "Providers" WHERE name LIKE '%(Demo)'`);
   assert.equal(unchanged, 6, 'dry-run wrote nothing');
 
@@ -274,4 +291,53 @@ await test('moves the fictional "(Demo)" Hanoi providers to the verified venues,
   const again = await cli(connectionString, applyArgs);
   assert.equal(again.code, 0);
   assert.match(again.out, /Không có gì cần thay đổi/);
+});
+
+// The six-district Hanoi venues that production has today (before the Nguyễn Chí Thanh move).
+const SIX_DISTRICT_HANOI = {
+  riverfront: ['Spaces Belvedere', '28A Trần Hưng Đạo, Hoàn Kiếm, Hà Nội', 21.020219, 105.85549],
+  greenpoint: ['Starbucks – Viet Tower', 'Viet Tower, 1-2 Thái Hà, Đống Đa, Hà Nội', 21.00914, 105.823802],
+  midtown: ['Regus Cau Giay', 'Tòa UDIC N04, Hoàng Đạo Thúy, Cầu Giấy, Hà Nội', 21.008744, 105.8007],
+  lakeside: ['HQ Au Co Street', '103 Âu Cơ, Tây Hồ, Hà Nội', 21.062892, 105.831906],
+  haibatrung: ['Starbucks Bà Triệu', '314 Bà Triệu, Hai Bà Trưng, Hà Nội', 21.010844, 105.848957],
+  thanhxuan: ['Starbucks Royal City', 'Tòa R3 Royal City, 72 Nguyễn Trãi, Thanh Xuân, Hà Nội', 21.003042, 105.814942],
+};
+
+await test('moves the six-district venues to Nguyễn Chí Thanh: only providers change; rooms, bookings, blocks stay', async (t) => {
+  const { source, connectionString } = await freshSchema(t, { legacy: false });
+  assert.equal((await cli(connectionString, applyArgs)).code, 0, 'start from a full current dataset');
+  for (const [key, [name, address, latitude, longitude]] of Object.entries(SIX_DISTRICT_HANOI)) {
+    await source.query('UPDATE "Providers" SET name = $2, description = $3, address = $4, latitude = $5, longitude = $6 WHERE id = $1',
+      [seedId(`provider:${key}`), name, `Mô tả cũ của ${name}.`, address, latitude, longitude]);
+  }
+  await source.query(`INSERT INTO "Booking" (id, "userId", "roomId", "startAt", "endAt", guests, "contactName", "contactPhone", status, "totalAmount", "cancellationFee")
+    VALUES ('b-nct', 'u1', $1, $2, $3, 2, 'A', '0900', 'CONFIRMED', 100000, 0)`, [seedId('room:atlas'), at(3, '09:00'), at(3, '10:00')]);
+  await source.query(`INSERT INTO "RoomBlock" (id, "roomId", "startAt", "endAt", reason)
+    VALUES ('rb-nct', $1, $2, $3, 'Bảo trì')`, [seedId('room:orchid'), at(5, '08:00'), at(5, '12:00')]);
+  const keep = 'SELECT (SELECT md5(string_agg(b::text, \'|\' ORDER BY b.id)) FROM "Booking" b) || (SELECT md5(string_agg(x::text, \'|\' ORDER BY x.id)) FROM "RoomBlock" x) || (SELECT md5(string_agg(u::text, \'|\' ORDER BY u.id)) FROM "User" u) || (SELECT md5(string_agg(r::text, \'|\' ORDER BY r.id)) FROM "Room" r) AS h';
+  const [{ h: before }] = await source.query(keep);
+
+  const preview = await cli(connectionString);
+  assert.equal(preview.code, 0, preview.out);
+  assert.match(preview.out, /DRY-RUN hợp lệ, chưa lưu: 6 thay đổi \(0 Provider mới, 6 Provider sửa, 0 phòng mới, 0 phòng sửa\)/);
+  assert.match(preview.out, /name: "Spaces Belvedere" → "Highlands Coffee VTV Inside"/);
+  assert.match(preview.out, /Khu vực demo: các địa điểm cách Ngã tư Nguyễn Chí Thanh – Huỳnh Thúc Kháng .* tối đa 3 km/);
+  const [{ n: stillOld }] = await source.query(`SELECT count(*)::int AS n FROM "Providers" WHERE name = 'Spaces Belvedere'`);
+  assert.equal(stillOld, 1, 'dry-run wrote nothing');
+
+  const applied = await cli(connectionString, applyArgs);
+  assert.equal(applied.code, 0, applied.out);
+  assert.match(applied.out, /ĐÃ LƯU: 6 thay đổi/);
+  const [{ h: after }] = await source.query(keep);
+  assert.equal(after, before, 'rooms, bookings, room blocks and users are unchanged');
+  const rows = await source.query('SELECT id, name, address, latitude, longitude, email, phone FROM "Providers" WHERE id = ANY($1)', [DEMO_PROVIDERS.map((p) => p.id)]);
+  assert.equal(rows.length, 6);
+  for (const row of rows) {
+    const p = DEMO_PROVIDERS.find((item) => item.id === row.id);
+    assert.deepEqual([row.name, row.address, row.latitude, row.longitude, row.email, row.phone], [p.name, p.address, p.latitude, p.longitude, p.email, p.phone]);
+    assert.ok(distanceFromReferenceKm(row) <= 3);
+  }
+  const [{ n: total }] = await source.query('SELECT count(*)::int AS n FROM "Providers"');
+  assert.equal(total, 7, 'no duplicate providers: six demo providers plus the one real provider');
+  assert.match((await cli(connectionString, applyArgs)).out, /Không có gì cần thay đổi/);
 });
