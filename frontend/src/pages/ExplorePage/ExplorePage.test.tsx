@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import type { BookingRoom } from '../../api/rooms';
 import ExplorePage from './ExplorePage';
@@ -11,6 +11,7 @@ type Origin = { latitude: number; longitude: number };
 type MapProps = {
   rooms: BookingRoom[]; origin: Origin | null; loading?: boolean; status?: string;
   onChooseOrigin: (point: Origin) => void; onSelectRoom: (id: string) => void;
+  userLocation?: Origin | null; locating?: boolean; onLocateUser?: () => void;
 };
 
 const mocks = vi.hoisted(() => ({
@@ -26,13 +27,15 @@ vi.mock('../../components/Sidebar/Sidebar', () => ({ Icon: () => null }));
 
 // Leaflet cannot lay out in jsdom; this stand-in records mount/unmount and exposes the props the page passes.
 vi.mock('../../components/RoomMap/RoomMap', () => ({
-  default: function FakeRoomMap({ rooms, origin, loading, status, onChooseOrigin, onSelectRoom }: MapProps) {
+  default: function FakeRoomMap({ rooms, origin, loading, status, onChooseOrigin, onSelectRoom, userLocation, locating, onLocateUser }: MapProps) {
     useEffect(() => {
       mocks.mapMounts += 1;
       return () => { mocks.mapUnmounts += 1; };
     }, []);
     return <div data-testid="room-map" aria-busy={loading}>
       {origin && <span data-testid="origin-marker">{origin.latitude},{origin.longitude}</span>}
+      {userLocation && <span data-testid="user-dot">{userLocation.latitude},{userLocation.longitude}</span>}
+      <button type="button" onClick={onLocateUser} disabled={locating}>Vị trí của tôi</button>
       {rooms.map((room) => <button key={room.id} type="button" data-testid="room-marker" onClick={() => onSelectRoom(room.id)}>{room.name}</button>)}
       {status && <span data-testid="map-status">{status}</span>}
       <button type="button" onClick={() => onChooseOrigin({ latitude: 21.01, longitude: 105.81 })}>pick-1</button>
@@ -79,6 +82,21 @@ async function firstSearch(user: ReturnType<typeof userEvent.setup>, ids: string
   await user.click(screen.getByRole('button', { name: 'Xem phòng trống' }));
   await waitFor(() => expect(markerNames()).toEqual(ids.map((id) => `Phòng ${id}`)));
 }
+
+// Browser Geolocation stand-in: each call is answered by the test with succeed() or fail().
+const geo = vi.hoisted(() => ({ calls: [] as { success: PositionCallback; error?: PositionErrorCallback | null }[] }));
+function installGeolocation() {
+  geo.calls = [];
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+    getCurrentPosition: (success: PositionCallback, error?: PositionErrorCallback | null) => { geo.calls.push({ success, error }); },
+  } });
+}
+const succeed = (latitude: number, longitude: number) => act(() => {
+  geo.calls.shift()!.success({ coords: { latitude, longitude } } as GeolocationPosition);
+});
+const fail = (code: number) => act(() => { geo.calls.shift()!.error?.({ code } as GeolocationPositionError); });
+
+afterEach(() => { Reflect.deleteProperty(navigator, 'geolocation'); });
 
 beforeEach(() => {
   mocks.searchRooms.mockReset();
@@ -231,5 +249,60 @@ describe('ExplorePage map search', () => {
     await firstSearch(user, ['a']);
     await user.click(screen.getByRole('button', { name: 'Phòng a' }));
     expect(screen.getByTestId('room-route').textContent).toMatch(/^\/rooms\/a\?date=\d{4}-\d{2}-\d{2}&startTime=09:00&duration=60$/);
+  });
+});
+
+describe('ExplorePage customer location', () => {
+  beforeEach(installGeolocation);
+
+  it('shows the customer location from geolocation and keeps it when the search location is picked on the map', async () => {
+    const user = renderPage();
+    await firstSearch(user, ['a']);
+    await user.selectOptions(screen.getByRole('combobox', { name: /Địa điểm/ }), 'near');
+    await succeed(21.0285, 105.8521);
+    expect(screen.getByTestId('user-dot')).toHaveTextContent('21.0285,105.8521');
+    expect(screen.getByTestId('origin-marker')).toHaveTextContent('21.0285,105.8521');
+
+    mocks.searchRooms.mockResolvedValueOnce(results('b'));
+    await user.click(screen.getByRole('button', { name: 'pick-1' }));
+    await waitFor(() => expect(markerNames()).toEqual(['Phòng b']));
+    expect(mocks.searchRooms.mock.calls.at(-1)?.[0]).toMatchObject({ latitude: 21.01, longitude: 105.81 });
+    expect(screen.getByTestId('origin-marker')).toHaveTextContent('21.01,105.81');
+    expect(screen.getByTestId('user-dot')).toHaveTextContent('21.0285,105.8521');
+  });
+
+  it('"Vị trí của tôi" asks the browser for the location without searching or moving the search location', async () => {
+    const user = renderPage();
+    await firstSearch(user, ['a']);
+    const searches = mocks.searchRooms.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    expect(screen.getByRole('button', { name: 'Vị trí của tôi' })).toBeDisabled();
+    await succeed(21.03, 105.85);
+    expect(screen.getByTestId('user-dot')).toHaveTextContent('21.03,105.85');
+    expect(screen.queryByTestId('origin-marker')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Vị trí của tôi' })).toBeEnabled();
+    expect(mocks.searchRooms).toHaveBeenCalledTimes(searches);
+  });
+
+  it('explains a denied permission, keeps the page usable and still allows choosing a location on the map', async () => {
+    const user = renderPage();
+    await firstSearch(user, ['a']);
+    await user.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    await fail(1);
+    expect(screen.getByText(/Bạn đã chặn quyền truy cập vị trí/)).toBeInTheDocument();
+    expect(screen.queryByTestId('user-dot')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Vị trí của tôi' })).toBeEnabled();
+
+    mocks.searchRooms.mockResolvedValueOnce(results('c'));
+    await user.click(screen.getByRole('button', { name: 'pick-2' }));
+    await waitFor(() => expect(markerNames()).toEqual(['Phòng c']));
+    expect(screen.queryByText(/Bạn đã chặn quyền truy cập vị trí/)).not.toBeInTheDocument();
+  });
+
+  it('uses a general message for other geolocation errors such as a timeout', async () => {
+    const user = renderPage();
+    await user.selectOptions(screen.getByRole('combobox', { name: /Địa điểm/ }), 'near');
+    await fail(3);
+    expect(screen.getByText(/Không lấy được vị trí/)).toBeInTheDocument();
   });
 });

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { LeafletMouseEvent } from 'leaflet';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNKNOWN_ADDRESS, type BookingRoom } from '../../api/rooms';
-import RoomMap from './RoomMap';
+import RoomMap, { USER_LOCATION_COLOR, VENUE_FILL_COLOR, VENUE_STROKE_COLOR } from './RoomMap';
 import { isMapBackgroundClick } from './map-click';
 
 type Handlers = Record<string, (event?: unknown) => void>;
@@ -14,6 +14,8 @@ const leaflet = vi.hoisted(() => ({
     fitBounds: vi.fn(),
     panTo: vi.fn(),
     getBounds: vi.fn(),
+    setView: vi.fn(),
+    getZoom: vi.fn(),
   },
 }));
 
@@ -22,10 +24,15 @@ vi.mock('react-leaflet', () => ({
   TileLayer: () => null,
   useMap: () => leaflet.map,
   useMapEvents: (handlers: Handlers) => { leaflet.handlers.push(handlers); return leaflet.map; },
-  CircleMarker: ({ children, center, bubblingMouseEvents }: {
-    children: ReactNode; center: [number, number]; bubblingMouseEvents?: boolean;
-  }) => <div data-testid="marker" data-center={center.join(',')} data-bubbling={String(bubblingMouseEvents)}>{children}</div>,
+  CircleMarker: ({ children, center, bubblingMouseEvents, interactive, radius, pathOptions }: {
+    children?: ReactNode; center: [number, number]; bubblingMouseEvents?: boolean; interactive?: boolean; radius?: number;
+    pathOptions?: { color?: string; fillColor?: string; stroke?: boolean };
+  }) => <div data-testid="marker" data-center={center.join(',')} data-bubbling={String(bubblingMouseEvents)}
+    data-interactive={String(interactive ?? true)} data-radius={radius}
+    data-color={pathOptions?.stroke === false ? 'none' : pathOptions?.color} data-fill={pathOptions?.fillColor}>{children}</div>,
   Popup: ({ children }: { children: ReactNode }) => <div className="leaflet-popup">{children}</div>,
+  Tooltip: ({ children }: { children: ReactNode }) => <div role="tooltip">{children}</div>,
+  Pane: ({ children, name }: { children: ReactNode; name: string }) => <div data-pane={name}>{children}</div>,
 }));
 
 function room(id: string, latitude: number, longitude: number, providerId = id): BookingRoom {
@@ -56,7 +63,11 @@ beforeEach(() => {
   leaflet.map.fitBounds.mockReset();
   leaflet.map.panTo.mockReset();
   leaflet.map.getBounds.mockReset().mockReturnValue({ contains: () => true });
+  leaflet.map.setView.mockReset();
+  leaflet.map.getZoom.mockReset().mockReturnValue(12);
 });
+
+const markersAt = (center: string) => screen.getAllByTestId('marker').filter((marker) => marker.dataset.center === center);
 
 describe('RoomMap', () => {
   it('chooses a new origin when the map background is clicked', () => {
@@ -105,17 +116,88 @@ describe('RoomMap', () => {
     expect(next).toHaveBeenCalledWith({ latitude: 21.05, longitude: 105.9 });
   });
 
-  it('stops marker clicks from bubbling to the map', () => {
-    renderMap({ origin: { latitude: 21, longitude: 105 } });
-    const markers = screen.getAllByTestId('marker');
-    expect(markers).toHaveLength(2);
-    for (const marker of markers) expect(marker).toHaveAttribute('data-bubbling', 'false');
+  it('stops clicks on venue markers and the blue dot from bubbling to the map; the halo is not clickable', () => {
+    renderMap({ origin: { latitude: 21, longitude: 105 }, userLocation: { latitude: 21.02, longitude: 105.84 } });
+    const [venue] = markersAt('21.03,105.85');
+    const [halo, dot] = markersAt('21.02,105.84');
+    expect(venue).toHaveAttribute('data-bubbling', 'false');
+    expect(dot).toHaveAttribute('data-bubbling', 'false');
+    expect(halo).toHaveAttribute('data-interactive', 'false');
   });
 
-  it('shows a marker at the selected origin', () => {
+  it('does not draw a marker for the manually selected search location', () => {
     renderMap({ rooms: [], origin: { latitude: 21.011, longitude: 105.822 } });
-    expect(screen.getByTestId('marker')).toHaveAttribute('data-center', '21.011,105.822');
-    expect(screen.getByText('Vị trí tìm kiếm')).toBeInTheDocument();
+    expect(screen.queryByTestId('marker')).not.toBeInTheDocument();
+    expect(screen.queryByText('Vị trí tìm kiếm')).not.toBeInTheDocument();
+  });
+
+  it('shows the customer as a blue dot with a white border, a subtle blue halo and a "Vị trí của bạn" tooltip', () => {
+    renderMap({ rooms: [], userLocation: { latitude: 21.0285, longitude: 105.8521 } });
+    const [halo, dot] = markersAt('21.0285,105.8521');
+    expect(dot).toHaveAttribute('data-color', '#ffffff');
+    expect(dot).toHaveAttribute('data-fill', USER_LOCATION_COLOR);
+    expect(halo).toHaveAttribute('data-color', 'none');
+    expect(halo).toHaveAttribute('data-fill', USER_LOCATION_COLOR);
+    expect(Number(halo.dataset.radius)).toBeGreaterThan(Number(dot.dataset.radius));
+    expect(within(dot).getByRole('tooltip')).toHaveTextContent('Vị trí của bạn');
+    expect(dot.closest('[data-pane]')).toHaveAttribute('data-pane', 'roomly-user-location');
+  });
+
+  it('keeps the blue dot at the customer location when the search location changes', () => {
+    const { rerender, onChooseOrigin, onSelectRoom } = renderMap({ userLocation: { latitude: 21.02, longitude: 105.84 } });
+    mapClick(21.06, 105.8);
+    expect(onChooseOrigin).toHaveBeenCalledWith({ latitude: 21.06, longitude: 105.8 });
+    rerender(<RoomMap rooms={[room('a', 21.03, 105.85)]} origin={{ latitude: 21.06, longitude: 105.8 }}
+      userLocation={{ latitude: 21.02, longitude: 105.84 }} onChooseOrigin={onChooseOrigin} onSelectRoom={onSelectRoom} />);
+    expect(markersAt('21.02,105.84')).toHaveLength(2);
+    expect(screen.queryAllByTestId('marker').some((marker) => marker.dataset.center === '21.06,105.8')).toBe(false);
+  });
+
+  it('keeps every venue marker green and uses only blue and green on the map', () => {
+    renderMap({ rooms: [room('a', 21.03, 105.85, 'p1'), room('b', 21.01, 105.82, 'p2')],
+      origin: { latitude: 21.05, longitude: 105.8 }, userLocation: { latitude: 21.02, longitude: 105.84 } });
+    for (const venue of [...markersAt('21.03,105.85'), ...markersAt('21.01,105.82')]) {
+      expect(venue).toHaveAttribute('data-color', VENUE_STROKE_COLOR);
+      expect(venue).toHaveAttribute('data-fill', VENUE_FILL_COLOR);
+    }
+    const fills = new Set(screen.getAllByTestId('marker').map((marker) => marker.dataset.fill));
+    expect([...fills].sort()).toEqual([USER_LOCATION_COLOR, VENUE_FILL_COLOR].sort());
+  });
+
+  it('shows a compact legend with only "Vị trí của bạn" and "Địa điểm"', () => {
+    renderMap();
+    const legend = screen.getByRole('list', { name: 'Chú thích bản đồ' });
+    expect(within(legend).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Vị trí của bạn', 'Địa điểm']);
+  });
+
+  it('centres on the known customer location with "Vị trí của tôi" without changing the search', () => {
+    const onLocateUser = vi.fn();
+    const { onChooseOrigin } = renderMap({ userLocation: { latitude: 21.02, longitude: 105.84 }, onLocateUser });
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    expect(leaflet.map.setView).toHaveBeenCalledWith([21.02, 105.84], 15);
+    expect(onLocateUser).not.toHaveBeenCalled();
+    expect(onChooseOrigin).not.toHaveBeenCalled();
+  });
+
+  it('asks for the location first and centres once it arrives; keeps a closer zoom', () => {
+    const onLocateUser = vi.fn();
+    const { rerender, onChooseOrigin, onSelectRoom } = renderMap({ onLocateUser });
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    expect(onLocateUser).toHaveBeenCalledTimes(1);
+    expect(leaflet.map.setView).not.toHaveBeenCalled();
+    leaflet.map.getZoom.mockReturnValue(17);
+    const props = { rooms: [room('a', 21.03, 105.85)], origin: null, onChooseOrigin, onSelectRoom, onLocateUser };
+    rerender(<RoomMap {...props} userLocation={{ latitude: 21.02, longitude: 105.84 }} />);
+    expect(leaflet.map.setView).toHaveBeenCalledWith([21.02, 105.84], 17);
+    rerender(<RoomMap {...props} userLocation={{ latitude: 21.021, longitude: 105.841 }} />);
+    expect(leaflet.map.setView).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the locate button while locating and hides it when locating is not available', () => {
+    const { rerender, onChooseOrigin, onSelectRoom } = renderMap({ onLocateUser: vi.fn(), locating: true });
+    expect(screen.getByRole('button', { name: 'Vị trí của tôi' })).toBeDisabled();
+    rerender(<RoomMap rooms={[]} origin={null} onChooseOrigin={onChooseOrigin} onSelectRoom={onSelectRoom} />);
+    expect(screen.queryByRole('button', { name: 'Vị trí của tôi' })).not.toBeInTheDocument();
   });
 
   it('opens the room from a popup without changing the search origin', () => {

@@ -23,6 +23,21 @@ function endTimeFor(startTime: string, durationMinutes: number) {
 }
 
 type Origin = { latitude: number; longitude: number };
+
+const LOCATION_DENIED = 'Bạn đã chặn quyền truy cập vị trí. Hãy cho phép trong cài đặt trình duyệt, hoặc nhấp lên bản đồ để chọn vị trí tìm kiếm.';
+const LOCATION_FAILED = 'Không lấy được vị trí. Chọn “Mọi địa điểm” để tìm theo giờ hoặc chọn điểm trên bản đồ.';
+const LOCATION_UNSUPPORTED = 'Trình duyệt không hỗ trợ lấy vị trí. Bạn có thể chọn điểm trên bản đồ.';
+
+/** One Browser Geolocation request; reports a friendly message on failure (denied, timeout, unavailable). */
+function requestPosition(onPosition: (point: Origin) => void, onError: (message: string) => void) {
+  if (!navigator.geolocation) { onError(LOCATION_UNSUPPORTED); return; }
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => onPosition({ latitude: coords.latitude, longitude: coords.longitude }),
+    (error) => onError(error?.code === 1 ? LOCATION_DENIED : LOCATION_FAILED),
+    { timeout: 10_000, maximumAge: 60_000 },
+  );
+}
+
 type SearchParams = {
   date: string; startTime: string; durationMinutes: number; capacity: string;
   locationMode: 'all' | 'near'; origin: Origin | null; radius: number;
@@ -62,8 +77,12 @@ export default function ExplorePage() {
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [locationMode, setLocationMode] = useState<'all' | 'near'>('all');
   const [radius, setRadius] = useState(3);
+  // Search location: from geolocation or a map click. Changing it re-runs the search.
   const [origin, setOrigin] = useState<Origin | null>(null);
+  // The customer's real position (blue dot). Only geolocation sets it; map clicks never move it.
+  const [userLocation, setUserLocation] = useState<Origin | null>(null);
   const [locating, setLocating] = useState(false);
+  const [locatingUser, setLocatingUser] = useState(false);
   const [locationError, setLocationError] = useState('');
   // Key of the availability search currently in flight (null when idle).
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -105,12 +124,21 @@ export default function ExplorePage() {
 
   function findNearby() {
     setLocationMode('near');
-    if (!navigator.geolocation) { setLocationError('Trình duyệt không hỗ trợ lấy vị trí. Bạn có thể chọn điểm trên bản đồ.'); return; }
+    if (!navigator.geolocation) { setLocationError(LOCATION_UNSUPPORTED); return; }
     setLocating(true); setLocationError('');
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => { setOrigin({ latitude: coords.latitude, longitude: coords.longitude }); setLocating(false); },
-      () => { setLocationError('Không lấy được vị trí. Chọn “Mọi địa điểm” để tìm theo giờ hoặc chọn điểm trên bản đồ.'); setLocating(false); },
-      { timeout: 10_000, maximumAge: 60_000 },
+    requestPosition(
+      (point) => { setUserLocation(point); setOrigin(point); setLocating(false); },
+      (message) => { setLocationError(message); setLocating(false); },
+    );
+  }
+
+  // Map "Vị trí của tôi" button: shows and centres the blue dot without changing the search or calling the API.
+  function locateUser() {
+    if (!navigator.geolocation) { setLocationError(LOCATION_UNSUPPORTED); return; }
+    setLocatingUser(true);
+    requestPosition(
+      (point) => { setUserLocation(point); setLocationError(''); setLocatingUser(false); },
+      (message) => { setLocationError(message); setLocatingUser(false); },
     );
   }
 
@@ -223,6 +251,7 @@ export default function ExplorePage() {
       {displayLoading && <p role="status">Đang tải danh sách phòng…</p>}
       {(!inSearchMode || searchCurrent) && !displayLoading && !displayError && displayRooms.length === 0 && <p role="status">Chưa có phòng phù hợp. Hãy đổi khung giờ, sức chứa hoặc bán kính.</p>}
       {inSearchMode && <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}><RoomMap rooms={displayRooms} origin={origin} loading={searchPending} status={mapStatus}
+        userLocation={userLocation} locating={locatingUser} onLocateUser={locateUser}
         onChooseOrigin={chooseOriginOnMap}
         onSelectRoom={(id) => navigate(`/rooms/${id}?date=${date}&startTime=${startTime}&duration=${selectedMinutes}`)} /></Suspense>}
       <div className="explore-grid">{displayRooms.map(room => (
