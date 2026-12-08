@@ -257,10 +257,17 @@ await test('moves the fictional "(Demo)" Hanoi providers to the verified venues,
     const p = DEMO_PROVIDERS.find((item) => item.id === row.id);
     assert.deepEqual([row.name, row.email, row.phone, row.address, row.latitude, row.longitude],
       [p.name, p.email, p.phone, p.address, p.latitude, p.longitude]);
-    assert.ok(row.description.startsWith('Dữ liệu mô phỏng (demo)'));
+    assert.equal(row.description, p.description);
+    assert.doesNotMatch(row.description, /mô phỏng|demo/i);
   }
   assert.equal(await snapshot(source, 'SELECT * FROM "Booking" ORDER BY id'), bookingsBefore);
   assert.equal(await snapshot(source, 'SELECT id, "providerId", "imageUrl", "pricePerHour" FROM "Room" ORDER BY id'), roomLinksBefore);
+  const roomRows = await source.query('SELECT id, description, capacity, "openTime", "closeTime" FROM "Room" WHERE id = ANY($1)', [DEMO_ROOMS.map((r) => r.id)]);
+  for (const row of roomRows) {
+    const r = DEMO_ROOMS.find((item) => item.id === row.id);
+    assert.deepEqual([row.description, row.capacity, row.openTime.slice(0, 5), row.closeTime.slice(0, 5)],
+      [r.description, r.capacity, r.openTime, r.closeTime]);
+  }
   const [boardroom] = await source.query('SELECT name FROM "Room" WHERE id = $1', [seedId('room:loduc-boardroom')]);
   assert.equal(boardroom.name, 'Boardroom 12');
 

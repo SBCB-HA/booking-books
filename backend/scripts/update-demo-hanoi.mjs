@@ -1,5 +1,6 @@
 // Bring the RoomLy demo dataset in line with scripts/demo-data.mjs, in place: six real, verified
 // Hanoi venues (name, address, coordinates) with simulated rooms, prices, availability and bookings.
+// Also rewrites provider and room descriptions; capacities, hours, prices and bookings are untouched.
 // Works from any earlier demo state: the original HCM data, the fictional Hanoi "(Demo)" providers,
 // or an empty database.
 //
@@ -19,7 +20,7 @@
 //   never written by accident. No schema change, no migration, no exclusion-constraint change.
 import pg from 'pg';
 import { pathToFileURL } from 'node:url';
-import { DEMO_NOTICE, DEMO_PROVIDERS, DEMO_ROOMS, directionsUrl } from './demo-data.mjs';
+import { DEMO_PROVIDERS, DEMO_ROOMS, DEMO_UI_NOTICE, directionsUrl } from './demo-data.mjs';
 import { planDemoUpdate, validateDataset } from './demo-plan.mjs';
 
 function parseArgs(argv) {
@@ -109,7 +110,7 @@ export async function runDemoUpdate({ connectionString, apply = false, log = con
     log(`Dữ liệu không phải demo (không bị đụng tới): ${others.providers} Provider, ${others.rooms} phòng; ${before.users} User, ${before.bookings} Booking, ${before.blocks} RoomBlock.`);
     if (others.extra_rooms_on_demo) log(`Lưu ý: ${others.extra_rooms_on_demo} phòng không phải demo đang thuộc Provider demo; giữ nguyên.`);
 
-    log(`\nNhãn hiển thị cho mọi Provider/phòng demo: "${DEMO_NOTICE}"`);
+    log(`\nGiao diện hiển thị nhãn "${DEMO_UI_NOTICE}"; mô tả phòng/Provider không lặp lại nhãn này.`);
     log('Địa điểm thật và link chỉ đường để duyệt thủ công:');
     for (const p of DEMO_PROVIDERS) {
       log(`  • ${p.district}: ${p.name} — ${p.address} (${p.latitude}, ${p.longitude})`);

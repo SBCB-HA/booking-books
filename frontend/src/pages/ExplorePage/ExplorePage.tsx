@@ -8,6 +8,7 @@ import { ApiError } from '../../api/client';
 import { todayVietnam } from '../../data/management-validation';
 import { BOOKING_DURATION_OPTIONS, BOOKING_PRICE_TIERS, calculateBookingAmount } from '../../data/booking-pricing';
 import type { RoomCardData } from '../../data/rooms';
+import { DEMO_NOTICE } from '../../data/demo-notice';
 import './ExplorePage.css';
 
 const RoomMap = lazy(() => import('../../components/RoomMap/RoomMap'));
@@ -192,7 +193,8 @@ export default function ExplorePage() {
   return <AppLayout><main className="explore-page">
     <header className="explore-heading">
       <div><p className="explore-eyebrow">PHÒNG TRỐNG THEO LỊCH</p><h1>Tìm phòng theo giờ</h1>
-        <p className="explore-subtitle">Chọn thời gian và địa điểm để xem phòng có thể đặt ngay.</p></div>
+        <p className="explore-subtitle">Chọn thời gian và địa điểm để xem phòng có thể đặt ngay.</p>
+        <p className="explore-demo" role="note">{DEMO_NOTICE}</p></div>
       <Link className="explore-bookings-link" to="/bookings"><Icon name="calendar" size={16} />Lịch đặt của tôi</Link>
     </header>
     <form className="discovery-form" onSubmit={submitSearch} aria-label="Tìm phòng còn trống">

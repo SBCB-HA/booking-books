@@ -9,7 +9,7 @@ import useRoomAvailability from '../../hooks/useRoomAvailability';
 import { availabilityProblem } from '../../data/room-availability';
 import { todayVietnam } from '../../data/management-validation';
 import { googleMapsDirectionsUrl } from '../../data/map-directions';
-import { DEMO_VENUE_NOTICE } from '../../data/demo-notice';
+import { DEMO_NOTICE } from '../../data/demo-notice';
 import { ApiError } from '../../api/client';
 import { createBooking, bookingErrorMessage, type BookingResult } from '../../api/bookings';
 import { validateBooking } from '../../data/booking-validation';
@@ -186,7 +186,7 @@ function RoomBookingPage({ room }: { room: BookingRoom }) {
                 href={googleMapsDirectionsUrl(directions)} target="_blank" rel="noopener noreferrer">
                 Chỉ đường bằng Google Maps ↗
               </a>}
-              <p className="room-detail-demo" role="note">{DEMO_VENUE_NOTICE}</p>
+              <p className="room-detail-demo" role="note">{DEMO_NOTICE}</p>
             </header>
 
             <div className="room-detail-facts">
@@ -213,9 +213,9 @@ function RoomBookingPage({ room }: { room: BookingRoom }) {
 
           <aside className="room-detail-booking" aria-labelledby="room-booking-title">
             <div className="room-detail-booking-header">
-              <div><p>Giá đặt phòng (mô phỏng)</p><div className="room-detail-price"><strong>{formattedTotal} ₫</strong><span>/ lượt</span></div></div>
+              <div><p>Giá đặt phòng</p><div className="room-detail-price"><strong>{formattedTotal} ₫</strong><span>/ lượt</span></div></div>
             </div>
-            <details className="room-detail-pricing-details"><summary>Xem bảng giá mô phỏng · từ {formattedPrice} ₫</summary>
+            <details className="room-detail-pricing-details"><summary>Xem bảng giá chung · từ {formattedPrice} ₫</summary>
               <div className="room-detail-tiers" aria-label="Bảng giá theo thời lượng">
                 {BOOKING_PRICE_TIERS.map((tier) => <div key={tier.maxMinutes} className="room-detail-tier" data-selected={totalAmount === tier.amount}><span>{tier.label}</span><strong>{new Intl.NumberFormat('vi-VN').format(tier.amount)} ₫</strong></div>)}
               </div>

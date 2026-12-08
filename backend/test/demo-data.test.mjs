@@ -2,10 +2,10 @@
 //   node --test test/demo-data.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEMO_NOTICE, DEMO_PROVIDERS, DEMO_ROOMS, ORIGINAL_ROOM_KEYS, directionsUrl, seedId } from '../scripts/demo-data.mjs';
+import { DEMO_PROVIDERS, DEMO_ROOMS, DEMO_UI_NOTICE, ORIGINAL_ROOM_KEYS, directionsUrl, seedId } from '../scripts/demo-data.mjs';
 import { planDemoUpdate, validateDataset } from '../scripts/demo-plan.mjs';
 
-await test('dataset is valid: six real Hanoi venues, four simulated rooms each, all labelled as simulated', () => {
+await test('dataset is valid: six real Hanoi venues, four simulated rooms each, clean descriptions', () => {
   assert.deepEqual(validateDataset(), []);
   assert.equal(DEMO_PROVIDERS.length, 6);
   assert.deepEqual(DEMO_PROVIDERS.map((p) => p.district).sort(),
@@ -15,13 +15,18 @@ await test('dataset is valid: six real Hanoi venues, four simulated rooms each, 
     assert.doesNotMatch(provider.name, /demo/i);
     assert.match(provider.source.url, /^https:\/\//);
     assert.ok(provider.email.endsWith('@roomly.example'), 'placeholder contact, never the real business');
-    assert.ok(provider.description.startsWith(DEMO_NOTICE));
+    assert.doesNotMatch(provider.description, /mô phỏng|demo/i);
     assert.ok(provider.address.includes(provider.district));
     const rooms = DEMO_ROOMS.filter((room) => room.providerId === provider.id);
     assert.equal(rooms.length, 4);
     assert.equal(new Set(rooms.map((room) => room.name)).size, 4, 'room names differ');
     assert.equal(new Set(rooms.map((room) => room.capacity)).size, 4, 'capacities differ');
-    for (const room of rooms) assert.ok(room.description.includes('Tiện ích:') && room.description.startsWith(DEMO_NOTICE));
+    for (const room of rooms) {
+      assert.doesNotMatch(room.description, /mô phỏng|demo|không hợp tác/i, `${room.key}: no notice inside the description`);
+      assert.ok(room.description.includes(`tối đa ${room.capacity} người`), `${room.key}: states capacity`);
+      for (const amenity of room.amenities) assert.ok(room.description.toLowerCase().includes(amenity.toLowerCase()), `${room.key}: mentions ${amenity}`);
+      assert.ok(!room.description.includes(provider.name), `${room.key}: does not name the real venue`);
+    }
   }
 });
 
@@ -76,4 +81,9 @@ await test('planner moves the fictional "(Demo)" Hanoi providers to the verified
   assert.deepEqual(plan.problems, []);
   assert.ok(plan.providerOps.every((op) => op.kind === 'update' && op.changes.name && op.changes.address && op.changes.latitude));
   assert.ok(plan.providerOps.every((op) => !('email' in op.changes) && !('phone' in op.changes)), 'IDs and contacts are kept');
+});
+
+await test('every room description is unique and the UI notice is short', () => {
+  assert.equal(new Set(DEMO_ROOMS.map((room) => room.description)).size, 24);
+  assert.equal(DEMO_UI_NOTICE, 'Dữ liệu demo – Không hỗ trợ đặt chỗ thực tế');
 });

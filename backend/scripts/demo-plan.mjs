@@ -1,7 +1,7 @@
 // Pure planning/validation for update-demo-hanoi.mjs. No database driver imports, so it can be
 // unit-tested (and type-checked) on its own.
 import {
-  DEMO_EMAIL_DOMAIN, DEMO_NOTICE, DEMO_PROVIDERS, DEMO_ROOMS, HANOI_BOUNDS, ORIGINAL_ROOM_KEYS,
+  DEMO_EMAIL_DOMAIN, DEMO_PROVIDERS, DEMO_ROOMS, HANOI_BOUNDS, ORIGINAL_ROOM_KEYS,
 } from './demo-data.mjs';
 
 const PROVIDER_FIELDS = ['name', 'description', 'address', 'latitude', 'longitude', 'isActive'];
@@ -62,8 +62,12 @@ export function planDemoUpdate({ existingProviders, existingRooms, contactConfli
   return { providerOps, roomOps, problems };
 }
 
+// Old long notices must not come back into descriptions; the app shows the short notice instead.
+const NOTICE_TEXT = /dữ liệu (mô phỏng|minh họa|demo)|\(demo\)|không hợp tác với RoomLy/i;
+
 export function validateDataset() {
   const errors = [];
+  const descriptions = new Set();
   const ids = new Set();
   for (const p of DEMO_PROVIDERS) {
     if (ids.has(p.id)) errors.push(`Trùng ID ${p.id}`);
@@ -71,7 +75,7 @@ export function validateDataset() {
     // The name must be exactly the Google Maps place name, so the directions link opens that place.
     if (!p.name || p.name !== p.googleMapsName) errors.push(`${p.key}: tên phải trùng tên địa điểm trên Google Maps`);
     if (/\(demo\)/i.test(p.name)) errors.push(`${p.key}: không gắn (Demo) vào tên thật; nhãn mô phỏng nằm trong mô tả và giao diện`);
-    if (!p.description.startsWith(DEMO_NOTICE)) errors.push(`${p.key}: mô tả phải bắt đầu bằng thông báo dữ liệu mô phỏng`);
+    if (!p.description?.trim() || NOTICE_TEXT.test(p.description)) errors.push(`${p.key}: mô tả Provider phải ngắn gọn, không chứa thông báo demo (thông báo nằm trên giao diện)`);
     if (!/^https:\/\//.test(p.source?.url ?? '') || !p.source?.label) errors.push(`${p.key}: thiếu nguồn xác minh`);
     if (!p.address.endsWith('Hà Nội') || !p.address.includes(p.district)) errors.push(`${p.key}: địa chỉ phải ở ${p.district}, Hà Nội`);
     if (Number(p.latitude.toFixed(6)) !== p.latitude || Number(p.longitude.toFixed(6)) !== p.longitude) {
@@ -92,7 +96,16 @@ export function validateDataset() {
     if (om % 15 || cm % 15 || r.openTime >= r.closeTime || r.closeTime > '23:45') errors.push(`${r.key}: giờ mở cửa không hợp lệ`);
     if (!(oh >= 0 && ch <= 23)) errors.push(`${r.key}: giờ mở cửa không hợp lệ`);
     if (!(Number.isInteger(r.capacity) && r.capacity >= 1)) errors.push(`${r.key}: sức chứa không hợp lệ`);
-    if (!r.description.startsWith(DEMO_NOTICE)) errors.push(`${r.key}: mô tả phòng phải bắt đầu bằng thông báo dữ liệu mô phỏng`);
+    const text = r.description ?? '';
+    if (!text.trim() || NOTICE_TEXT.test(text)) errors.push(`${r.key}: mô tả phòng không được trống hay chứa thông báo demo`);
+    if (!text.includes(`tối đa ${r.capacity} người`)) errors.push(`${r.key}: mô tả phải nêu sức chứa "tối đa ${r.capacity} người"`);
+    for (const amenity of r.amenities) {
+      if (!text.toLowerCase().includes(amenity.toLowerCase())) errors.push(`${r.key}: mô tả thiếu tiện ích "${amenity}"`);
+    }
+    const venue = DEMO_PROVIDERS.find((p) => p.id === r.providerId);
+    if (venue && text.includes(venue.name)) errors.push(`${r.key}: mô tả phòng không được nêu tên địa điểm thật`);
+    if (descriptions.has(text)) errors.push(`${r.key}: mô tả trùng với phòng khác`);
+    descriptions.add(text);
   }
   for (const key of ORIGINAL_ROOM_KEYS) {
     if (!DEMO_ROOMS.some((r) => r.key === key)) errors.push(`Phòng gốc ${key} bị thiếu (không được xóa phòng cũ)`);
