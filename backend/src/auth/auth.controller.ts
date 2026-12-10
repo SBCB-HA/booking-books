@@ -19,6 +19,7 @@ import {
    ApiConflictResponse,
    ApiTooManyRequestsResponse,
    ApiCookieAuth,
+   ApiTags,
 } from '@nestjs/swagger';
 
 import {
@@ -26,6 +27,7 @@ import {
    LoginResponseDTO,
    LogoutResponseDTO,
 } from './dto/auth-response.dto.js';
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
    constructor(private readonly authService: AuthService,
